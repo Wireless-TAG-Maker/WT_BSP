@@ -1,0 +1,18 @@
+config WT_BSP_BOARD_HAS_CSI
+    bool
+
+config WT_BSP_ENABLE_CSI
+    bool "Enable MIPI CSI camera"
+    depends on WT_BSP_BOARD_HAS_CSI && SOC_MIPI_CSI_SUPPORTED
+
+config WT_BSP_BOARD_HAS_CSI_POWER
+    bool
+
+config WT_BSP_ENABLE_CSI_POWER
+    bool
+    default y if WT_BSP_BOARD_HAS_CSI_POWER && WT_BSP_ENABLE_CSI
+
+config WT_BSP_DEP_CSI
+    string
+    default "y" if WT_BSP_ENABLE_CSI
+    default "n"

@@ -1,0 +1,5 @@
+menu "WT BSP"
+
+    orsource "features/wt_bsp_*/config/Kconfig"
+
+endmenu

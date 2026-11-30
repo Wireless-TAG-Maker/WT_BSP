@@ -1,124 +1,144 @@
-# Wireless-Tag Board Support Package (WT_BSP)
+# Wireless-Tag 板级支持包（WT_BSP）
 
-[English](./README.md) | [中文](./README_CN.md)
+**WT_BSP** 是启明云端（Wireless-Tag）为基于乐鑫 ESP32 系列芯片的开发板提供的板级支持包。应用通过统一接口读取板卡信息、访问板载外设，并可以在使用相同设备标识和驱动接口的板卡间复用代码。项目要求 **ESP-IDF v6.1 或以上版本**，仓库示例使用 v6.1 验证。
 
-The **WT_BSP** is a comprehensive Board Support Package (BSP) designed for Wireless-Tag (启明云端) development boards based on Espressif's ESP32 series MCUs. It provides a unified, hardware-agnostic API for common peripherals, enabling developers to switch between different boards with minimal code changes.
+## 核心特性
 
-This BSP requires **ESP-IDF v6.0.0 or later** and targets a wide range of chips, from the cost-effective ESP32-C2 to the high-performance ESP32-P4.
+- **统一的板级接口**。通过 `wt_bsp.h` 初始化 BSP、读取板卡名称与版本，并获取已启用的板载设备句柄。
+- **独立的外设组件**。四线 SDMMC、按键状态机和 RGB 灯带各自提供驱动接口，工程按需启用，构建时只引入相应的驱动及依赖。
+- **按板卡选择配置**。通过 `idf.py set-board` 选择开发板，应用相应的目标芯片、板卡配置和 SDK 设置。
 
-## 🚀 Key Features
+## 支持的开发板
 
--   **Unified Hardware API**: Access RGB LEDs, buttons, SD cards, displays, and cameras through a consistent set of `wt_bsp_*` functions.
--   **Modular Architecture**: Each peripheral is implemented as a standalone module within the BSP, allowing for easy extension and maintenance.
--   **Independent Camera and USB**: CSI/JPEG capture and USB UVC are separate features; applications own camera-to-USB bridging. Camera drivers receive common info and return common operations through a self-registering interface.
--   **Multi-Board Support**: Native support for various "TINY" series boards selected with `idf.py set-board`.
--   **Advanced ESP32-P4 Support**:
-    -   **MIPI-DSI**: High-resolution display support with LVGL integration.
-    -   **MIPI-CSI**: Camera support with hardware acceleration (PPA).
-    -   **P4C61 Bridge Tool**: `idf.py p4_flash` flashes the WT9932P4C61-TINY ESP32-P4 into a USB-UART bridge for quickly flashing and playing with the onboard ESP32-C61.
--   **Rich Examples**: From simple "Blink" to complex "Factory Test" firmware integrating UI and camera streaming.
+| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY |
+| ----------------- | -------------- | ------------- | ---------------- | -------------- |
 
-## 📋 Supported Boards
+- **WT9932S31-TINY** 使用 ESP32-S31（`esp32s31`），通过 J2 USB Serial/JTAG 烧录和查看日志。
+- **WT9932P4-TINY** 使用 ESP32-P4 v1.x（`esp32p4`），选板预设的最低芯片版本为 v1.0，通过 FUSB 烧录和查看日志。
+- **WT9932P4C61-TINY** 和 **WT9932P4X-TINY** 的示例运行在 ESP32-P4（`esp32p4`）主控上，通过 FUSB 烧录和查看日志。板卡预设的最低芯片版本分别为 v3.1 和 v3.0，请按实际板型选板。
+- **WT9932P4-TINY** 和 **WT9932P4X-TINY** 的 J5 microSD 卡槽出厂未焊，实板运行 SDMMC 前需要补焊卡槽和配套阻容。 [SDMMC 示例](examples/peripherals/sdmmc/README.md)
 
-| Board Name | MCU | Key Features |
-| :--- | :--- | :--- |
-| **WT9932C2-TINY** | ESP32-C2 | RGB LED, Button |
-| **WT9932C3-TINY** | ESP32-C3 | RGB LED, Button |
-| **WT9932C5-TINY** | ESP32-C5 | RGB LED, Button |
-| **WT9932C61-TINY** | ESP32-C61 | RGB LED, Button |
-| **WT9932P4-TINY** | ESP32-P4 v1.x | MIPI-DSI, MIPI-CSI, SDMMC, Touch, RGB, Button, USB CDC/UVC |
-| **WT9932P4X-TINY** | ESP32-P4 v3.x | MIPI-DSI, MIPI-CSI, SDMMC, Touch, RGB, Button, USB CDC/UVC |
-| **WT9932P4C61-TINY** | ESP32-P4 + ESP32-C61 | Same as P4-TINY, adds ESP32-C61 for low-power/wireless tasks |
-| **WT9932S31-TINY** | ESP32-S31 | RGB, Button, SDMMC, USB CDC/UVC, DVP JPEG camera (GC2145/OV3660) |
+## 快速上手
 
-WT9932P4-TINY and WT9932P4X-TINY share peripherals, but v1.x/v3.x firmware is not interchangeable. Select the matching board and rebuild; see the [P4X board notes](components/wt_bsp/boards/WT9932P4X-TINY/README.md).
+### 环境准备与接入
 
-WT9932S31-TINY requires **ESP-IDF v6.1 or later**. Use `idf.py --preview` for S31 on v6.1. See the [board notes](components/wt_bsp/boards/WT9932S31-TINY/README.md) for USB connections and sensor selection.
+安装 ESP-IDF 后，在已激活 v6.1 的终端中运行示例。烧录时使用 USB 数据线连接开发板，并确认系统识别的串口。 [ESP-IDF 安装指南](https://docs.espressif.com/projects/esp-idf/zh_CN/v6.1/esp32/get-started/index.html)
 
-For WT9932P4C61-TINY, connect FUSB (Full-Speed USB) first and run `idf.py p4_flash` in any WT_BSP example to flash the ESP32-P4 bridge firmware. Before flashing ESP32-C61 firmware, unplug FUSB and connect HUSB (High-Speed USB); use HUSB to power the board and develop ESP32-C61 applications.
+获取仓库后可直接构建 `examples/` 下的工程。在自己的工程中使用 BSP 时，将 `components/wt_bsp` 整体复制到工程的 `components/` 目录，或通过 `EXTRA_COMPONENT_DIRS` 引用该组件。应用组件声明对 `wt_bsp` 的依赖，ESP-IDF 组件管理器按功能配置解析外设依赖。 [示例组件配置](examples/get-started/hello_world/main/CMakeLists.txt)
 
-## 🛠️ Getting Started
+### 构建与选板
 
-### Prerequisites
--   **ESP-IDF**: Version `v6.0.0` or later is required. ([Get ESP-IDF](https://developer.espressif.com/tags/esp-idf/))
--   **Git**: To clone the repository and submodules.
+以下以 Hello World 为例，从仓库根目录进入示例，运行 `set-board` 后输入实际板型的编号。
 
-### Installation
-1.  Clone this repository to run its examples. To reuse the BSP, copy `components/wt_bsp` into your project's `components` directory, or reference that component directory through `EXTRA_COMPONENT_DIRS`.
-2.  The component manifest resolves its managed dependencies. Follow the [component guide](components/wt_bsp/README.md) to add the project CMake helper for `set-board`, or select a matching board through Kconfig.
+```sh
+cd examples/get-started/hello_world
+idf.py set-board
+```
 
-### Basic Usage
-1.  **Select your board**: Run `idf.py set-board` in an example directory and choose a supported board. The command generates board defaults used by the next configure/build, and automatically runs `idf.py fullclean` when switching to a board with a different target chip. After selecting the development board, run `idf.py build` to compile.
+看到 `Selected` 后，在同一目录构建并烧录。将 `PORT` 换成实际端口。macOS 常见 `/dev/cu.usbmodem…`，Linux 常见 `/dev/ttyACM0`，Windows 常见 `COM3` 这样的端口名。
 
-    ```shell
-    WT_BSP_BOARD=WT9932C3-TINY idf.py -C examples/get-started/blink set-board
-    idf.py -C examples/get-started/blink build
-    ```
+```sh
+idf.py build
+idf.py -p PORT flash monitor
+```
 
-2.  **Initialize the BSP**:
-    ```c
-    #include "wt_bsp.h"
+换板时重新选板、构建并烧录。可通过 `idf.py menuconfig` 的 `Component config → WT BSP` 菜单调整外设开关。已有构建目录提示找不到 `set-board` 时，运行一次 `idf.py reconfigure`。按 `Ctrl+]` 退出串口监视器。
 
-    void app_main(void) {
-        /* Initialize all board resources */
-        ESP_ERROR_CHECK(wt_bsp_init());
+### 使用 BSP 接口
 
-        /* Access an RGB LED */
-        wt_bsp_rgb_t rgb = wt_bsp_get_rgb();
-        if (rgb) {
-            wt_bsp_rgb_set_color(rgb, (wt_bsp_rgb_color_t){.r = 255, .g = 0, .b = 0});
-        }
-    }
-    ```
+初始化成功后，可以读取所选板卡的名称和硬件版本。以下是 Hello World 的核心用法。 [完整示例](examples/get-started/hello_world/README.md)
 
-## 📂 Project Structure
+```c
+#include <stdio.h>
 
--   `components/wt_bsp`: The core BSP component.
-    -   `boards`: Hardware-specific configurations, Kconfig, and board resource lifecycles.
-    -   `features`: Reusable peripheral implementations, including independent CSI, JPEG camera, USB UVC and USB CDC features.
-    -   `include`: Public API headers.
-    -   `src`: Implementation of the common BSP interface.
-    -   `tools`: `set-board` and project CMake helper scripts.
--   `examples`: Usage demonstrations for various features.
-    -   `common_components/wt_camera_uvc`: Application-owned frame bridging, JPEG delivery and USB profiles.
+#include "esp_err.h"
+#include "wt_bsp.h"
 
-The [USB CDC echo example](examples/usb/device_cdc/README.md) supports
-WT9932P4-TINY, WT9932P4X-TINY, WT9932P4C61-TINY, and WT9932S31-TINY through their USB OTG connectors.
+void app_main(void)
+{
+    ESP_ERROR_CHECK(wt_bsp_init());
+    wt_bsp_board_t board = wt_bsp_get_board();
+    printf("Hello world! %s %s\n", wt_bsp_board_get_name(board), wt_bsp_board_get_version_str(board));
+}
+```
 
-The [S31 factory example](examples/wt_factory/wt9932s31-tiny/README.md) checks the
-camera and SD card offline and exposes UVC + CDC when J1 enumerates on a host.
-SD recording is disabled by default; enable it in `S31 factory` in menuconfig
-to record MJPEG AVI offline; SW2 also pauses/resumes recording in offline mode.
-Base RGB colors are green for healthy hardware, red for an SD fault, blue for a
-camera fault, yellow for both faults, and white when only button callback
-registration or CDC console startup fails while the SD card and camera are
-healthy. The LED starts on; each SW2/BOOT press
-toggles it off/on. Turning it back on displays the latest hardware status color.
-An LED switched off by BOOT does not indicate healthy hardware.
-This also works in USB mode and with recording disabled; reset turns the LED on.
-Pausing no longer has a separate blue indication; check
-the pause and file-finalization logs before powering off to remove the card.
-See the [RGB indicator reference](examples/wt_factory/wt9932s31-tiny/README.md#rgb-指示灯).
-The user confirmed the pre-refactor GC2145 firmware with recording disabled on
-2026-10-20; that historical hardware result does not validate the current camera/UVC migration.
+访问外设时，应用用 `wt_bsp_get_handle()` 取得已启用的设备句柄，再传给对应驱动。例如 RGB 示例通过 `WT_BSP_DEVICE_RGB` 获取板载灯珠的句柄。 [RGB 示例源码](examples/peripherals/rgb/main/rgb.c)
 
-## ⚙️ How it Works
+## 示例工程
 
-The WT_BSP uses a **Board Interface Pattern** to decouple application logic from hardware specifics:
-1.  **Interface Definition**: `wt_bsp_interface_t` defines a table of function pointers for all board resources.
-2.  **Board Implementation**: Each board in `components/wt_bsp/boards/` implements these functions and registers them.
-3.  **Unified Access**: The application calls `wt_bsp_init()`, which selects the board from Kconfig, and subsequently uses generic `wt_bsp_get_*()` functions. `set-board` supplies board presets; ordinary reconfiguration preserves native menuconfig selections.
+| 工程 | 行为 |
+| --- | --- |
+| [Hello World](examples/get-started/hello_world/README.md) | 检查 BSP 初始化，在串口打印板名和硬件版本。 |
+| [SDMMC](examples/peripherals/sdmmc/README.md) | 以四线 SDMMC 将卡挂载到 `/sdcard`，成功后立即卸载并保留卡上数据。 |
+| [按键](examples/peripherals/button/README.md) | 轮询板载按键，在串口报告按下、释放、点击次数和长按。 |
+| [RGB](examples/peripherals/rgb/README.md) | 循环显示红、绿、蓝，并在串口报告当前颜色。 |
+| [MIPI DSI 彩条](examples/peripherals/dsi/README.md) | 在三款 ESP32-P4 板卡配套的 ST7102 屏幕上显示红、绿、蓝纵向彩条。 |
+| [触摸画板](examples/peripherals/touch_draw/README.md) | 读取 ST7123 触点，在 ST7102 屏幕上绘制单指笔画。 |
+| [MIPI CSI 转高速 USB UVC](examples/media/csi_to_uvc/README.md) | 通过管线采集 SC2336 图像并进行硬件 JPEG 编码，从 HUSB 向电脑输出 1080p30 MJPEG 视频。 |
+| [MIPI CSI 画面取色](examples/media/csi_to_rgb/README.md) | 从 SC2336 画面提取主色和次色，用板载 RGB 显示，并通过 BOOT 切换颜色和开关灯。 |
+| [MIPI CSI 保存 AVI](examples/media/csi_save_avi/README.md) | 上电后录制 10 秒，将 SC2336 图像编码并封装为 MJPEG AVI，再卸载 microSD。 |
+| [MIPI CSI 保存 MJPEG](examples/media/csi_save_mjpeg/README.md) | 上电后录制 10 秒，将 SC2336 的 JPEG 帧依次写入一个 MJPEG 文件，再卸载 microSD。 |
+| [DVP 转高速 USB UVC](examples/media/dvp_to_uvc/README.md) | 在 WT9932S31-TINY 上通过管线采集 GC2145 并进行硬件 JPEG 编码，从 J1 输出 720p30 MJPEG。 |
+| [DVP 画面取色](examples/media/dvp_to_rgb/README.md) | 在 WT9932S31-TINY 上从 GC2145 画面提取主色和次色，用板载 RGB 显示，并通过 BOOT 切换颜色和开关灯。 |
+| [DVP 保存 AVI](examples/media/dvp_save_avi/README.md) | 在 WT9932S31-TINY 上自动录制 GC2145 画面，封装为 MJPEG AVI 并保存到 microSD。 |
+| [DVP 保存 MJPEG](examples/media/dvp_save_mjpeg/README.md) | 在 WT9932S31-TINY 上自动录制 GC2145 画面，将 JPEG 帧依次写入 microSD 上的 MJPEG 文件。 |
 
-New boards contribute their own Kconfig choice member, defaults and CMake files
-inside a new board directory. Shared collectors discover them automatically; see
-the [board extension guide](components/wt_bsp/README.md#新增板卡步骤).
-Camera boards provide `wt_bsp_camera_info_t`; registered sensor factories return
-`wt_bsp_camera_ops_t`, so additional sensor modules need no central driver list.
-See the [camera guide](components/wt_bsp/features/camera/README.md) and
-[application bridge](examples/common_components/wt_camera_uvc/README.md).
+每个外设示例默认启用对应的 BSP 功能。各示例 README 提供硬件准备、使用方法、运行日志和故障排查。
 
-The [2026-11-04 validation record](docs/bsp-validation.md) documents the complete
-build matrix, minimum-SDK checks, emulator coverage and remaining hardware checks.
+### 性能测试
 
-## 🤝 Contributing
-Contributions are welcome! Please follow the existing coding style and ensure all changes are tested against supported hardware.
+| 工程 | 测量内容 |
+| --- | --- |
+| [SDMMC](examples/benchmark/sdmmc/README.md) | 四线 SDMMC 上的 64 MiB 文件顺序读写速度，包含写入落盘和回读校验。 |
+| [MIPI DSI](examples/benchmark/dsi/README.md) | 连续 5 秒整屏换色期间的扫描帧率和完成换帧帧率。 |
+| [MIPI CSI](examples/benchmark/csi/README.md) | SC2336 在 720p 和 1080p 下，经 ISP 输出 RGB565、RGB888 和 YUV422 的实际采集帧率。 |
+| [DVP](examples/benchmark/dvp/README.md) | GC2145 的 720p UYVY 采集帧率、帧长和首帧 CRC32。 |
+
+## 项目结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `components/wt_bsp/boards/` | 各板的 `board.json` 和板卡专用 SDK 默认设置。 |
+| `components/wt_bsp/features/` | 可独立使用的外设驱动组件。 |
+| `components/wt_bsp/include/` | BSP 公共入口和板卡信息接口。 |
+| `components/wt_bsp/src/` | 板卡信息实现与设备生命周期管理。 |
+| `components/wt_bsp/tools/` | 板卡描述生成器和开发辅助工具。 |
+| `examples/` | 独立构建的示例工程。 |
+| `examples/benchmark/` | 独立构建的外设性能测试工程。 |
+
+## 工作原理
+
+1. `board.json` 描述板卡身份、固定接线和设备参数，板卡目录中的 `sdkconfig.defaults` 保存所需的 SDK 设置。
+2. 构建阶段根据选中的板卡和功能开关生成静态 C 配置与设备枚举，并编译启用的驱动。
+3. 应用调用 `wt_bsp_init()` 初始化板卡和已启用的设备，再通过设备枚举获取借用句柄。应用决定何时点灯、轮询按键或挂载文件系统。
+
+复用现有驱动的板卡可通过添加一个板卡目录接入。驱动接口、配置字段和验收要求见开发约定。 [新增板卡](AGENTS.md#新增板卡) · [新增 feature](AGENTS.md#新增-feature)
+
+## 验证
+
+### 板卡仿真
+
+在已激活 ESP-IDF 的终端进入示例目录，按上文选板。以下用 WT9932S31-TINY 的 Hello World 演示如何生成合并镜像并在本机运行。 [esp-emulator v1.2.0 发布页](https://github.com/espressif/esp-emulator/releases/tag/v1.2.0)
+
+```sh
+idf.py merge-bin -o firmware.bin
+esp-emu --chip esp32s31 --firmware build/firmware.bin
+```
+
+仿真其他板卡时使用对应的 `--chip` 参数。运行按键和 RGB 示例时连接对应的虚拟器件，运行 SDMMC 示例时提供卡镜像。 [本地仿真验收](AGENTS.md#本地仿真验收)
+
+ESP32-P4 仿真使用匹配芯片版本的虚拟 eFuse 和 `--console usb-jtag`。WT9932P4-TINY 还需要 rev0 ROM。 [ESP32-P4 仿真参数](AGENTS.md#esp32-p4-仿真参数)
+
+### S31 实板验证
+
+将 USB 线接到 WT9932S31-TINY 的 **J2 USB Serial/JTAG**。在 Hello World 示例目录按上文选板、构建和烧录。示例在启动时输出板型和硬件版本，必要时可在串口监视器打开后复位板卡。
+
+```log
+Hello world! WT9932S31-TINY V1.1
+```
+
+## 参与贡献
+
+提交改动前，请遵循仓库的 C/CMake 格式和静态资源约定，并运行支持板卡的本地仿真用例。板级接线和外设行为按对应板卡版本复验。 [开发约定](AGENTS.md)
+
+仓库内的 `wt-bsp-change-gate` 技能供维护者使用。接入 BSP、构建示例和烧录固件都无需安装此技能。 [维护者技能](skills/wt-bsp-change-gate/SKILL.md)

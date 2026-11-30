@@ -1,0 +1,84 @@
+| Supported Targets | WT9932S31-TINY |
+| ----------------- | -------------- |
+
+# DVP 保存 MJPEG
+
+示例上电后自动录制约 10 秒。GC2145 通过 DVP 输出 1280 × 720、标称 30 FPS 的 UYVY 图像。ESP32-S31 用硬件将画面编码为 JPEG，将各帧依次写入 microSD 上的原始 MJPEG 文件。串口报告实际保存帧率，录制结束后卸载 SD 卡。
+
+## 视频管线
+
+应用在 CPU0 打开并启动 DVP，随后推进管线。DVP 在两块静态 PSRAM 缓冲中提供 UYVY 帧，每帧 1,843,200 字节。硬件编码结束后，管线归还采集缓冲。SD 节点将完整的 JPEG 帧复制到静态 128 KiB PSRAM 流缓冲，由 CPU1 的写卡任务通过 512 字节内部 DMA 缓冲逐扇区写入。流缓冲满时，管线等待写卡任务腾出空间。 [应用入口](main/dvp_save_mjpeg.c) · [管线组装](main/pipeline.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c)
+
+```mermaid
+flowchart LR
+    sensor["GC2145"] -->|"8 位 DVP · 720p30 UYVY"| source["DVP 源节点"]
+    source -->|"借用 UYVY 帧"| jpeg["硬件 JPEG 编码"]
+    jpeg -->|"完整 JPEG 帧"| queue["SD 流缓冲"]
+    queue -->|"连续字节"| writer["CPU1 写卡任务"]
+    writer -->|"逐扇区写入"| file[("MJP00001.MJPEG")]
+```
+
+达到录像限额后，DVP 源节点报告结束。应用继续推进管线，提交剩余 JPEG，再停止 DVP。写卡任务排空流缓冲后同步、关闭并改名。
+
+SDMMC 请求四线 40 MHz，实际总线时钟以串口日志为准。编码质量上限为 60，编码器根据上一帧的大小调整下一帧质量，目标为每帧 16 KiB。画面内容和卡片的写入延迟会影响实际保存帧率。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
+
+## 如何使用本示例
+
+### 硬件准备
+
+- 准备 WT9932S31-TINY、CKS-K210-GC3.1（GC2145）摄像头模组及配套排线、一张有可用空间的 FAT16 或 FAT32 microSD 卡，以及一根 USB 数据线。
+- 断开供电，按板卡和模组的接口标识核对排线方向，将模组接入板上的 DVP FPC。 [板卡接线](../../../components/wt_bsp/boards/WT9932S31-TINY/board.json) · [DVP 接线详情](../../benchmark/dvp/README.md#硬件准备)
+- 插入 microSD 卡，使用 **J2 USB Serial/JTAG** 烧录固件和查看串口日志。录制完成后取卡并在电脑上播放 MJPEG 文件。 [SDMMC 板载接线与供电](../../peripherals/sdmmc/README.md#板载接线与供电)
+
+### 配置、构建与烧录
+
+示例启用板载 I²C、DVP、SDMMC、250 MHz PSRAM 和外部静态缓冲。保持双核 FreeRTOS，`app_main` 固定在 CPU0，使 DVP 生命周期调用在同一核心完成。示例使用 FAT 长文件名来保存 `.MJPEG` 扩展名。 [示例默认配置](sdkconfig.defaults)
+
+在已激活 ESP-IDF v6.1 的终端进入工程，运行 `set-board` 后选择 WT9932S31-TINY。
+
+```sh
+cd examples/media/dvp_save_mjpeg
+idf.py --preview set-board
+```
+
+选板成功后在同一目录构建和烧录。将 `PORT` 换成 J2 对应的串口，按 `Ctrl+]` 退出监视器。
+
+```sh
+idf.py --preview build
+idf.py --preview -p PORT flash monitor
+```
+
+### 录制与播放
+
+应用每次上电或复位录制一段，达到 10 秒或 300 帧即收尾。空卡上的第一段录像命名为 `MJP00001.MJPEG`。应用先独占创建同编号的 `.TMP`，同步和关闭成功后改为 `.MJPEG`。已有成品或临时文件的编号会被跳过，写入失败时保留临时文件。
+
+看到 `SD card unmounted` 后可以取卡。原始 MJPEG 文件由完整的 JPEG 帧顺序组成，播放时用串口报告的实际保存帧率替换命令中的 `30`。
+
+```sh
+ffplay -f mjpeg -framerate 30 MJP00001.MJPEG
+```
+
+串口还会报告保存帧数、流缓冲峰值、生产者累计等待时间及流缓冲排空时间。
+
+## 示例输出
+
+以下是 WT9932S31-TINY 的本地仿真日志节选。该次生成的 MJPEG 已从模拟卡中提取并验证可解码。
+
+```log
+I (365) dvp_save_mjpeg: Capture/JPEG on CPU0, SD writer on CPU1
+I (385) dvp_save_mjpeg: SD bus: 4-bit, 38461 kHz
+I (10791) dvp_save_mjpeg: Saved /sdcard/MJP00001.MJPEG: 298 frames, 9.90 s, 11193873 JPEG bytes, 30.00 FPS
+I (10791) dvp_save_mjpeg: SD buffer peak: 131072 bytes, producer wait: 0.50 ms, drain: 4.90 ms
+I (10791) dvp_save_mjpeg: SD card unmounted
+```
+
+## 本地仿真
+
+使用 `esp-emu` v1.2.0 的 ESP32-S31 模型与合并固件，连接 GC2145 的 SCCB 模型到 I²C0 地址 `0x3c`。用 `--camera-frames /path/to/frame.uyvy --camera-format uyvy --camera-size 1280x720 --camera-fps 30` 提供测试画面，再用 `--sd /path/to/card.img,slot=0` 接入一份可写 FAT 卡镜像的副本。固件会自动录制，可以从镜像提取生成的 MJPEG 验证。 [板卡仿真](../../../README.md#板卡仿真) · [DVP 仿真参考](../dvp_to_uvc/README.md#示例输出)
+
+## 故障排查
+
+- 找不到串口时，检查 J2 接线、USB 数据线和 `PORT`。
+- 编译提示配置不匹配时，核对选板、双核 FreeRTOS、CPU0、FatFs 长文件名和外设选项。
+- GC2145 探测失败或取帧超时时，断电检查模组、排线方向和插接状态。正确识别的传感器 PID 为 `0x2145`。
+- microSD 挂载或写入失败时，确认卡片插牢、有剩余空间并采用 FAT16 或 FAT32 格式。

@@ -1,0 +1,94 @@
+{
+  "sdmmc": {
+    "slot": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "clk_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "cmd_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "data_gpio": {
+      "type": "array",
+      "length": 4,
+      "items": { "type": "integer", "minimum": 0, "maximum": 63 }
+    },
+    "card_detect_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "write_protect_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "io_voltage_mv": { "type": "integer", "values": [1800, 3300] },
+    "on_chip_ldo_channel": { "type": "integer", "minimum": -1, "maximum": 2147483647 }
+  },
+  "rgb": {
+    "gpio_num": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "led_count": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+    "model": {
+      "type": "enum",
+      "values": { "ws2812": "WT_BSP_RGB_MODEL_WS2812" }
+    },
+    "order": {
+      "type": "enum",
+      "values": {
+        "rgb": "WT_BSP_RGB_ORDER_RGB",
+        "grb": "WT_BSP_RGB_ORDER_GRB"
+      }
+    },
+    "invert_out": { "type": "boolean" }
+  },
+  "button": {
+    "gpio_num": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "active_level": { "type": "integer", "minimum": 0, "maximum": 1 },
+    "enable_pull": { "type": "boolean" }
+  },
+  "dsi": {
+    "panel": {
+      "type": "enum",
+      "values": { "st7102_480x640": "WT_BSP_DSI_PANEL_ST7102_480X640" }
+    },
+    "reset_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "reset_active_high": { "type": "boolean" },
+    "phy_ldo_channel": { "type": "integer", "minimum": 0, "maximum": 4 },
+    "phy_ldo_voltage_mv": { "type": "integer", "values": [0, 2500] },
+    "backlight_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "backlight_active_high": { "type": "boolean" },
+    "backlight_ledc_channel": { "type": "integer", "minimum": 0, "maximum": 7 },
+    "backlight_ledc_timer": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "backlight_pwm_freq_hz": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+  },
+  "i2c": {
+    "port": { "type": "integer", "minimum": -1, "maximum": 2147483647 },
+    "sda_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "scl_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "enable_internal_pullup": { "type": "boolean" }
+  },
+  "touch": {
+    "model": {
+      "type": "enum",
+      "values": { "st7123": "WT_BSP_TOUCH_MODEL_ST7123" }
+    },
+    "i2c_address": { "type": "integer", "minimum": 8, "maximum": 119 },
+    "width": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "height": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "swap_xy": { "type": "boolean" },
+    "mirror_x": { "type": "boolean" },
+    "mirror_y": { "type": "boolean" }
+  },
+  "csi": {
+    "sccb_freq_hz": { "type": "integer", "minimum": 1, "maximum": 400000 },
+    "reset_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "pwdn_gpio": { "type": "integer", "minimum": -1, "maximum": 63 }
+  },
+  "csi_power": {
+    "enable_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "enable_active_high": { "type": "boolean" },
+    "startup_delay_ms": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+  },
+  "dvp": {
+    "data_gpio": {
+      "type": "array",
+      "length": 8,
+      "items": { "type": "integer", "minimum": 0, "maximum": 63 }
+    },
+    "pclk_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "xclk_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "vsync_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "de_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "reset_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "pwdn_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
+    "sccb_freq_hz": { "type": "integer", "minimum": 1, "maximum": 400000 }
+  }
+}

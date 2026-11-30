@@ -1,0 +1,10 @@
+dependencies:
+  media_dvp:
+    path: ../../common_components/media_dvp
+    require: private
+  media_jpeg_encoder:
+    path: ../../common_components/media_jpeg_encoder
+    require: private
+  media_sdcard:
+    path: ../../common_components/media_sdcard
+    require: private

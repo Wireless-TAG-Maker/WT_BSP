@@ -1,0 +1,11 @@
+config WT_BSP_BOARD_HAS_TOUCH
+    bool
+
+config WT_BSP_ENABLE_TOUCH
+    bool "Enable I2C touch controller"
+    depends on WT_BSP_BOARD_HAS_TOUCH && SOC_I2C_SUPPORTED
+
+config WT_BSP_DEP_TOUCH
+    string
+    default "y" if WT_BSP_ENABLE_TOUCH
+    default "n"

@@ -1,0 +1,11 @@
+config WT_BSP_BOARD_HAS_I2C
+    bool
+
+config WT_BSP_ENABLE_I2C
+    bool "Enable board I2C master bus"
+    depends on WT_BSP_BOARD_HAS_I2C && SOC_I2C_SUPPORTED
+
+config WT_BSP_DEP_I2C
+    string
+    default "y" if WT_BSP_ENABLE_I2C
+    default "n"
