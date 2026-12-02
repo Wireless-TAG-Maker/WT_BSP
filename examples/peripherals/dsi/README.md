@@ -3,7 +3,7 @@
 
 # MIPI DSI 外设示例
 
-本示例通过 BSP 在 ST7102 屏幕上显示六条静态竖直彩条。应用用 `WT_BSP_DEVICE_DSI` 获取句柄，再用 `wt_bsp_dsi_open()` 按默认设置打开屏幕。填好一行 RGB888 像素后，反复用 `wt_bsp_dsi_draw_bitmap()` 把这一行复制到帧缓冲，画完整屏后将背光设置为 50%。 [示例源码](main/dsi.c) · [DSI 刷屏性能测试](../../benchmark/dsi/README.md)
+本示例在 ST7102 屏幕上显示六条静态竖直彩条。应用通过 `WT_BSP_DEVICE_DSI` 取得屏幕句柄，使用 `WT_BSP_DSI_ST7102_120HZ_OPTIONS(1)` 选择 120 Hz 时序和一块帧缓冲。彩条只绘制一次，整屏绘制完毕后将背光设置为 50%。此后显示控制器每秒扫描同一幅画面约 120 次。 [示例源码](main/dsi.c) · [DSI 刷屏性能测试](../../benchmark/dsi/README.md)
 
 ## 如何使用本示例
 
@@ -24,7 +24,9 @@ cd examples/peripherals/dsi
 idf.py set-board
 ```
 
-默认像素时钟为 24 MHz，ESP-IDF 从 PSRAM 分配一块 480 × 640 的 RGB888 帧缓冲。应用用一个 1,440 字节的静态画线缓冲区，按 B、G、R 字节顺序存放像素。默认 CPU 复制路径在 `wt_bsp_dsi_draw_bitmap()` 返回时已将该行复制到帧缓冲，因此每行可复用同一份像素数据。
+像素时钟由 160 MHz PLL 三分频得到，约 53.33 MHz。垂直前肩为 139 行，含消隐的总时序为每行 562 个时钟、每帧 791 行，理论扫描频率约 119.97 Hz。
+
+ESP-IDF 从 PSRAM 分配一块 480 × 640 的 RGB888 帧缓冲。应用用一个 1,440 字节的静态画线缓冲区，按 B、G、R 字节顺序存放像素。每次 `wt_bsp_dsi_draw_bitmap()` 返回时，该行已复制到帧缓冲，下一行可复用同一份像素数据。
 
 ### 构建与烧录
 
@@ -41,11 +43,11 @@ idf.py -p PORT flash monitor
 
 屏幕从左到右显示红、黄、绿、青、蓝、品红六条彩条。串口先报告板卡名称，绘制结束后报告画面尺寸与像素格式。
 
-以下是 WT9932P4C61-TINY 的仿真串口日志节选。
+以下是 WT9932P4C61-TINY 的实板串口日志节选。
 
 ```log
-I (282) dsi: BSP ready on WT9932P4C61-TINY
-I (572) dsi: Displaying color bars at 480 x 640 RGB888
+I (1184) dsi: BSP ready on WT9932P4C61-TINY
+I (1494) dsi: Displaying color bars at 480 x 640 RGB888
 ```
 
 ## 本地仿真

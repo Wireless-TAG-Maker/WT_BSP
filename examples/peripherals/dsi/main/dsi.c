@@ -57,7 +57,8 @@ void app_main(void)
 
     wt_bsp_dsi_t dsi = wt_bsp_get_handle(WT_BSP_DEVICE_DSI);
     ESP_ERROR_CHECK(dsi != NULL ? ESP_OK : ESP_ERR_NOT_FOUND);
-    ESP_ERROR_CHECK(wt_bsp_dsi_open(dsi));
+    const wt_bsp_dsi_open_options_t options = WT_BSP_DSI_ST7102_120HZ_OPTIONS(1);
+    ESP_ERROR_CHECK(wt_bsp_dsi_open_with_options(dsi, &options));
 
     wt_bsp_dsi_info_t info;
     ESP_ERROR_CHECK(wt_bsp_dsi_get_info(dsi, &info));

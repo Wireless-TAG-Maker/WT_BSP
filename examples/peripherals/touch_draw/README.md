@@ -19,12 +19,14 @@
 
 ### 配置工程
 
-在已激活 ESP-IDF v6.1 的终端中进入示例目录，按提示选择实际板卡。工程默认启用 DSI、板载 I²C 和触摸，显示帧缓冲区使用 PSRAM。
+在已激活 ESP-IDF v6.1 的终端中进入示例目录，按提示选择实际板卡。工程默认启用 DSI、板载 I²C 和触摸。
 
 ```sh
 cd examples/peripherals/touch_draw
 idf.py set-board
 ```
+
+屏幕使用 BSP 的 ST7102 120 Hz 时序，像素时钟约 53.33 MHz，理论扫描频率为 119.97 Hz。显示控制器持续扫描 PSRAM 中的一块 RGB888 帧缓冲。应用每轮读取触点、按需绘制后等待 20 ms，触摸采样最高约 50 次/秒。拖动手指时，画板将相邻采样点连成线。 [显示时序与实测](../../benchmark/dsi/README.md) · [触摸轮询与绘图](main/touch_draw.c)
 
 ### 构建与烧录
 
@@ -44,9 +46,9 @@ idf.py -p PORT flash monitor
 下面是 WT9932P4C61-TINY 在预置触点 `(100, 200)` 时的仿真串口日志节选。
 
 ```log
-I (284) touch_draw: BSP ready on WT9932P4C61-TINY
-I (574) touch_draw: Canvas ready (480 x 640)
-I (574) touch_draw: Stroke started at (100, 200)
+I (436) touch_draw: BSP ready on WT9932P4C61-TINY
+I (726) touch_draw: Canvas ready (480 x 640)
+I (726) touch_draw: Stroke started at (100, 200)
 ```
 
 ## 本地仿真
