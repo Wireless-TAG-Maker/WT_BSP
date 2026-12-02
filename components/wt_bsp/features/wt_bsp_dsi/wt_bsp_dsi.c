@@ -31,6 +31,8 @@
 #define WT_BSP_DSI_DATA_LANES 2
 #define WT_BSP_DSI_LANE_BIT_RATE_MBPS 1000
 #define WT_BSP_DSI_DEFAULT_PIXEL_CLOCK_MHZ 24.0f
+#define WT_BSP_DSI_ST7102_DEFAULT_VFP_LINES 145U
+#define WT_BSP_DSI_MAX_VFP_LINES 1023U  /* 10-bit DSI host VID_VFP_LINES register. */
 #define WT_BSP_DSI_MAX_PIXEL_CLOCK_DIVIDER 256
 #define WT_BSP_DSI_MAX_FRAME_BUFFERS 3
 
@@ -180,6 +182,9 @@ esp_err_t wt_bsp_dsi_open_with_options(wt_bsp_dsi_t dsi, const wt_bsp_dsi_open_o
     if (settings.pixel_clock_source == 0) {
         settings.pixel_clock_source = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
     }
+    if (settings.vsync_front_porch == 0) {
+        settings.vsync_front_porch = WT_BSP_DSI_ST7102_DEFAULT_VFP_LINES;
+    }
 
     float source_clock_mhz;
     switch (settings.pixel_clock_source) {
@@ -199,6 +204,7 @@ esp_err_t wt_bsp_dsi_open_with_options(wt_bsp_dsi_t dsi, const wt_bsp_dsi_open_o
     const float max_clock_mhz = (float)WT_BSP_DSI_DATA_LANES * WT_BSP_DSI_LANE_BIT_RATE_MBPS /
                                 (s_st7102_info.bytes_per_pixel * 8U);
     if (settings.num_frame_buffers > WT_BSP_DSI_MAX_FRAME_BUFFERS ||
+            settings.vsync_front_porch > WT_BSP_DSI_MAX_VFP_LINES ||
             !(settings.pixel_clock_mhz >= min_clock_mhz && settings.pixel_clock_mhz <= max_clock_mhz)) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -434,7 +440,7 @@ static esp_err_t create_st7102_panel(wt_bsp_dsi_t dsi, const wt_bsp_dsi_open_opt
             .hsync_front_porch = 40,
             .vsync_back_porch = 10,
             .vsync_pulse_width = 2,
-            .vsync_front_porch = 145,
+            .vsync_front_porch = options->vsync_front_porch,
         },
     };
     st7102_vendor_config_t vendor = {

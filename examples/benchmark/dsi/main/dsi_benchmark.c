@@ -35,7 +35,6 @@
 #define RGB_FRAME_COUNT 3
 #define BACKLIGHT_PERCENT 50
 #define FRAME_EVENT_TIMEOUT_MS 250
-#define DSI_PIXEL_CLOCK_MHZ (160.0f / 3.0f)
 #define DSI_BENCHMARK_DURATION_US INT64_C(5000000)
 
 /* ==================== [Typedefs] ========================================== */
@@ -87,11 +86,7 @@ void app_main(void)
 
     wt_bsp_dsi_t dsi = wt_bsp_get_handle(WT_BSP_DEVICE_DSI);
     ESP_ERROR_CHECK(dsi != NULL ? ESP_OK : ESP_ERR_NOT_FOUND);
-    const wt_bsp_dsi_open_options_t options = {
-        .num_frame_buffers = RGB_FRAME_COUNT,
-        .pixel_clock_mhz = DSI_PIXEL_CLOCK_MHZ,
-        .pixel_clock_source = MIPI_DSI_DPI_CLK_SRC_PLL_F160M,
-    };
+    const wt_bsp_dsi_open_options_t options = WT_BSP_DSI_ST7102_120HZ_OPTIONS(RGB_FRAME_COUNT);
     ESP_ERROR_CHECK(wt_bsp_dsi_open_with_options(dsi, &options));
 
     wt_bsp_dsi_info_t info;

@@ -26,14 +26,14 @@ idf.py set-board
 
 ### 固定显示参数
 
-示例固定使用下表时序，选板后可直接构建。
+示例使用 BSP 提供的 ST7102 120 Hz 时序，选板后可直接构建。
 
 | 项目 | 配置 |
 | --- | --- |
 | 面板和像素格式 | ST7102，480 × 640，RGB888（24 位/像素） |
 | DPI 像素时钟 | 160 MHz PLL 三分频，约 53.33 MHz |
 | 水平时序 | 有效 480，前肩 40，同步 2，后肩 40，共 562 个像素时钟 |
-| 垂直时序 | 有效 640，前肩 145，同步 2，后肩 10，共 797 行 |
+| 垂直时序 | 有效 640，前肩 139，同步 2，后肩 10，共 791 行 |
 | DSI 数据通道 | 2 条，每条 1000 Mbps |
 | PSRAM 时钟 | 200 MHz（ESP-IDF 默认） |
 | 帧缓冲 | 3 块，每块 921,600 字节，由 ESP-IDF 从 PSRAM 分配 |
@@ -57,14 +57,14 @@ idf.py -p PORT flash monitor
 - `scan` 统计扫描周期。WT9932P4C61-TINY 和 WT9932P4X-TINY 使用 VSYNC，WT9932P4-TINY 使用 ESP-IDF 的 DMA 帧完成估算。
 - `completed swaps` 统计在帧完成事件后确认发送完毕的纯色画面切换。这个值会随任务调度和帧缓冲提交耗时变化。
 
-帧率为事件总数除以实际计时秒数。理论扫描帧率按含消隐的总时序计算，`160,000,000 ÷ (3 × 562 × 797) ≈ 119.07 FPS`。 [ESP-IDF 帧完成和 VSYNC 接口](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32p4/migration-guides/release-6.x/6.1/peripherals.html#lcd)
+帧率为事件总数除以实际计时秒数。按含消隐的总时序计算，理论扫描频率为 `160,000,000 ÷ (3 × 562 × 791) ≈ 119.974 Hz`。 [ESP-IDF 帧完成和 VSYNC 接口](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32p4/migration-guides/release-6.x/6.1/peripherals.html#lcd)
 
-### WT9932P4C61-TINY 实屏验证上限
+### WT9932P4C61-TINY 实屏结果
 
-本次验证达到 **53.33 MHz 像素时钟、119.04 FPS 整屏换帧**。使用 WT9932P4C61-TINY 接配套 ST7102 屏幕，PSRAM 工作在 200 MHz。实测 5.007 秒内扫描 596 帧并完成 596 次整帧换帧，画面经目视确认正常。按每帧 921,600 字节计算，有效画面的像素数据量约为 109.7 MB/s。这个结果对应本示例预先填好三块全屏缓冲、按帧切换纯色画面的负载。
+WT9932P4C61-TINY 接配套 ST7102，PSRAM 工作在 200 MHz。实测 5.002 秒内收到 600 次 VSYNC，完成 600 次整屏换帧，平均 **119.95 FPS**。每帧 921,600 字节，相当于每秒扫描约 110.5 MB 有效像素数据。这里测量的是三块纯色缓冲预先填好之后的换帧速度。
 
 ```log
-I (6593) dsi: 480 x 640 RGB888 in 5.007 s, scan 119.04 FPS (596 frames, VSYNC), completed swaps 119.04 FPS (596 frames)
+I (6595) dsi: 480 x 640 RGB888 in 5.002 s, scan 119.95 FPS (600 frames, VSYNC), completed swaps 119.95 FPS (600 frames)
 ```
 
 ## 本地仿真
