@@ -1,0 +1,4 @@
+dependencies:
+  espressif/iperf-cmd:
+    version: "~1.0.2"
+    require: private
