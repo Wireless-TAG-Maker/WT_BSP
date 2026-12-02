@@ -93,6 +93,20 @@
         "reset_gpio": -1,
         "pwdn_gpio": -1
       }
+    },
+    {
+      "name": "ESP_HOSTED",
+      "driver": "esp_hosted",
+      "config": {
+        "coprocessor": "esp32c61",
+        "slot": 1,
+        "bus_width": 4,
+        "clock_freq_khz": 40000,
+        "clk_gpio": 18,
+        "cmd_gpio": 19,
+        "data_gpio": [14, 15, 16, 17],
+        "reset_gpio": 13
+      }
     }
   ]
 }

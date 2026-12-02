@@ -216,6 +216,10 @@ MIPI CSI 使用板载总线时，应用从 BSP 获取 `WT_BSP_DEVICE_CSI` 和 `W
 
 DVP 使用 WT9932S31-TINY 的板载总线时，应用获取 `WT_BSP_DEVICE_DVP` 和 `WT_BSP_DEVICE_I2C0`，将借用的原生 I²C 句柄和传感器配置传给 `wt_bsp_dvp_open()`。SCCB 使用 GPIO0/SDA 和 GPIO1/SCL，频率为 100 kHz。应用提供两块对齐的静态 PSRAM 帧缓冲，归还借用帧后停止并关闭 DVP，再调用 `wt_bsp_deinit()` 释放总线。打开、启停、关闭和 BSP 清理在固定于同一 CPU 的任务中执行。 [DVP 公共接口](components/wt_bsp/features/wt_bsp_dvp/include/wt_bsp_dvp.h)
 
+WT9932P4C61-TINY 将板载 ESP32-C61 登记为 `ESP_HOSTED`。`board.json` 保存 SDIO slot、位宽、时钟和接线，板卡的 `sdkconfig.defaults` 选择 Wi-Fi Remote 的协处理器目标。SDIO slot 1 供 Hosted 使用，microSD 由独立的 `SDMMC` 设备使用 slot 0。启用 `WT_BSP_ENABLE_ESP_HOSTED` 的工程选择 ESP-Hosted 的 SDIO 主机传输，并关闭 `ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN`，使 feature 能在初始化前应用板卡配置。 [板卡配置](components/wt_bsp/boards/WT9932P4C61-TINY/board.json)
+
+应用先初始化网络接口和默认事件循环，再调用 `wt_bsp_init()` 配置并连接 Hosted，随后用标准 ESP-IDF Wi-Fi 接口初始化无线网络。通过 `WT_BSP_DEVICE_ESP_HOSTED` 取得借用句柄，用 `wt_bsp_esp_hosted_get_config()` 读取接线副本，按需查询主机组件版本和协处理器固件版本。关闭时先停止配网等网络使用者并释放 Wi-Fi，再调用 `wt_bsp_deinit()` 释放 Hosted。默认事件循环在 Hosted 释放前保持可用。 [Hosted 公共接口](components/wt_bsp/features/wt_bsp_esp_hosted/include/wt_bsp_esp_hosted.h)
+
 ## 静态对象与资源所有权
 
 BSP 与 feature 的运行时对象和长期缓冲使用静态存储，禁止在仓库代码中用 `malloc`、`calloc`、`realloc` 或 `free` 管理它们。由板卡适配或独立应用在调用方定义零初始化的 `static wt_bsp_<feature>_obj_t`。对象类型由对应 `wt_bsp_<feature>_port.h` 提供，调用方把对象地址和配置交给 `wt_bsp_<feature>_init()`。`deinit()` 释放外设资源并复位状态，对象内存始终归调用方。BSP 按注册顺序初始化，失败时逆序回滚已经成功初始化的对象。
@@ -232,6 +236,7 @@ ESP-IDF 和托管驱动可以在其 API 内部分配资源，例如 RMT 灯带�
 | SDCARD | SDMMC slot、总线位宽和信号映射、卡检测及供电约束。 | feature 操作卡和文件系统。应用选择挂载路径及挂载时机。 |
 | I²C | 端口、SDA 和 SCL 引脚、内部上拉。 | BSP 管理板载总线，使用者借用原生句柄。 |
 | TOUCH | 控制器型号、I²C 地址、触摸区域和坐标方向。 | 应用传入 I²C 句柄以打开触摸，随后按需轮询。 |
+| ESP-Hosted | 协处理器型号、SDIO slot、位宽、时钟、数据及复位引脚。 | BSP 应用接线并连接 Hosted。应用通过标准 Wi-Fi 接口使用网络。 |
 
 区分板卡具备、工程启用和运行可用。关闭 feature 时检查专用源码、专用依赖和独占硬件动作是否都退出。卡槽或相机接口存在时，外接设备仍可能缺席。识别卡或探测相机的结果由相应操作返回，板卡信息与独立外设应仍可使用。
 
