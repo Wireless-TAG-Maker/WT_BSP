@@ -15,7 +15,7 @@
 
 - **WT9932S31-TINY** 使用 ESP32-S31（`esp32s31`），通过 J2 USB Serial/JTAG 烧录和查看日志。
 - **WT9932P4-TINY** 使用 ESP32-P4 v1.x（`esp32p4`），选板预设的最低芯片版本为 v1.0，通过 FUSB 烧录和查看日志。
-- **WT9932P4C61-TINY** 和 **WT9932P4X-TINY** 的示例运行在 ESP32-P4（`esp32p4`）主控上，通过 FUSB 烧录和查看日志。板卡预设的最低芯片版本分别为 v3.1 和 v3.0，请按实际板型选板。
+- **WT9932P4C61-TINY** 和 **WT9932P4X-TINY** 的 P4 主控示例通过 FUSB 烧录和查看日志。板卡预设的最低芯片版本分别为 v3.1 和 v3.0，请按实际板型选板。WT9932P4C61-TINY 还可通过 HUSB 开发板载 ESP32-C61。 [用 P4 烧录板载 C61](examples/get-started/p4_flash_c61/README.md)
 - **WT9932P4-TINY** 和 **WT9932P4X-TINY** 的 J5 microSD 卡槽出厂未焊，实板运行 SDMMC 前需要补焊卡槽和配套阻容。 [SDMMC 示例](examples/peripherals/sdmmc/README.md)
 
 ## 快速上手
