@@ -42,3 +42,8 @@ dependencies:
     require: public
     matches:
       - if: '$CONFIG{WT_BSP_DEP_DVP} == "y"'
+  wt_bsp_esp_hosted:
+    path: features/wt_bsp_esp_hosted
+    require: public
+    matches:
+      - if: '$CONFIG{WT_BSP_DEP_ESP_HOSTED} == "y"'

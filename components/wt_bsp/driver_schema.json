@@ -90,5 +90,22 @@
     "reset_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
     "pwdn_gpio": { "type": "integer", "minimum": -1, "maximum": 63 },
     "sccb_freq_hz": { "type": "integer", "minimum": 1, "maximum": 400000 }
+  },
+  "esp_hosted": {
+    "coprocessor": {
+      "type": "enum",
+      "values": { "esp32c61": "WT_BSP_ESP_HOSTED_COPROCESSOR_ESP32C61" }
+    },
+    "slot": { "type": "integer", "minimum": 0, "maximum": 1 },
+    "bus_width": { "type": "integer", "values": [1, 4] },
+    "clock_freq_khz": { "type": "integer", "minimum": 400, "maximum": 50000 },
+    "clk_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "cmd_gpio": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "data_gpio": {
+      "type": "array",
+      "length": 4,
+      "items": { "type": "integer", "minimum": -1, "maximum": 63 }
+    },
+    "reset_gpio": { "type": "integer", "minimum": 0, "maximum": 63 }
   }
 }
