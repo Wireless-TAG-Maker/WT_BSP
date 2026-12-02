@@ -4,7 +4,7 @@
 
 ## 接入应用
 
-在 ESP-IDF v6.1 项目的组件搜索路径中加入本目录，在使用者的 `CMakeLists.txt` 中依赖 `wt_wifi_provisioning`。工程清单引入 `espressif/cjson` 作为 JSON 编解码依赖。 [示例依赖](../../examples/network/wifi_provisioning/main/idf_component.yml)
+在 ESP-IDF v6.1 项目的组件搜索路径中加入本目录，在使用者的 `CMakeLists.txt` 中依赖 `wt_wifi_provisioning`。工程清单引入 `espressif/cjson` 作为 JSON 编解码依赖。使用远程 Wi-Fi 时，应用负责准备并启动 ESP-Hosted 链路。以 P4C61 为例，应用调用 `wt_bsp_init()` 启动板载 ESP32-C61，然后调用配网接口。 [示例依赖](../../examples/network/wifi_provisioning/main/idf_component.yml) · [ESP-Hosted 示例](../../examples/network/esp_hosted_provisioning/README.md)
 
 1. 初始化 NVS、ESP-NETIF 和默认事件循环。Wi-Fi 驱动交给本组件管理。
 2. 在应用中定义一个零初始化的 `static wt_wifi_provisioning_obj_t`。填写板型、默认名称和 WPA2 热点参数，调用 `wt_wifi_provisioning_start()`。配置字符串在停止前保持有效。
@@ -23,4 +23,4 @@
 
 管理员密码和登录保护可分别设置。保护默认关闭，保存密码后可开启或关闭开关。保留已设置的验证信息以便再次启用。若修改热点配置，新名称和密码在下次开启热点时应用。
 
-[原生 Wi-Fi 网页配网](../../examples/network/wifi_provisioning/README.md)
+根据硬件选择示例。 [原生 Wi-Fi 网页配网](../../examples/network/wifi_provisioning/README.md) · [ESP-Hosted 网页配网](../../examples/network/esp_hosted_provisioning/README.md)
