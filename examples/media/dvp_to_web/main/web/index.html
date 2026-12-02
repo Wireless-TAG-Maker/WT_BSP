@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摄像头预览</title>
+<link rel="icon" href="data:,">
+<style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #11151b; color: #eef3f8; }
+    main { max-width: 960px; margin: 0 auto; padding: clamp(16px, 5vw, 44px); }
+    header { display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: clamp(1.45rem, 5vw, 2.1rem); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    button { border: 1px solid #456681; border-radius: 8px; padding: 9px 14px;
+             font: inherit; color: #eef3f8; background: #22394c; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    p { color: #b7c5d1; min-height: 1.5em; margin: 16px 0 10px; }
+    figure { margin: 0; overflow: hidden; aspect-ratio: 16 / 9; background: #05070a;
+             border: 1px solid #2b3b49; border-radius: 12px; }
+    img { display: block; width: 100%; height: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>摄像头预览</h1>
+        <div class="controls">
+            <button id="start" type="button">开始预览</button>
+            <button id="stop" type="button" disabled>停止预览</button>
+        </div>
+    </header>
+    <p id="status" role="status"></p>
+    <figure id="screen"></figure>
+</main>
+<script>
+    const frame = document.querySelector("#screen");
+    const status = document.querySelector("#status");
+    const start = document.querySelector("#start");
+    const stop = document.querySelector("#stop");
+    let preview;
+
+    function releasePreview(session) {
+        return fetch("/stream/stop?" + session.query, { method: "POST", keepalive: true });
+    }
+
+    async function stopPreview(message) {
+        const session = preview;
+        preview = null;
+        stop.disabled = true;
+        status.textContent = message;
+        if (session) {
+            frame.replaceChildren();
+            try {
+                await releasePreview(session);
+            } catch {
+                // 无线链路已断开时仍允许用户再次尝试。
+            }
+            session.image.removeAttribute("src");
+        }
+        start.disabled = false;
+    }
+
+    function startPreview() {
+        const image = new Image();
+        const id = crypto.getRandomValues(new Uint32Array(2)).join("-");
+        const session = { image, query: "viewer=" + id };
+        preview = session;
+        image.id = "preview";
+        image.alt = "摄像头实时画面";
+        start.disabled = true;
+        stop.disabled = false;
+        status.textContent = "等待摄像头画面…";
+        image.addEventListener("load", () => {
+            if (preview === session) {
+                frame.replaceChildren(image);
+                status.textContent = "正在预览";
+            }
+        }, { once: true });
+        image.addEventListener("error", () => {
+            if (preview === session) stopPreview("预览已断开。请确认开发板热点仍已连接，或关闭另一处预览后重试。");
+        }, { once: true });
+        image.src = "/stream.mjpg?" + session.query;
+    }
+
+    start.addEventListener("click", startPreview);
+    stop.addEventListener("click", () => stopPreview("预览已停止。"));
+    window.addEventListener("pagehide", () => {
+        if (preview) releasePreview(preview).catch(() => {});
+    });
+    startPreview();
+</script>
+</body>
+</html>
