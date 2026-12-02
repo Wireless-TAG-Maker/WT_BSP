@@ -1,0 +1,4 @@
+dependencies:
+  imx_fmp4:
+    path: ../imx_fmp4
+    require: private
