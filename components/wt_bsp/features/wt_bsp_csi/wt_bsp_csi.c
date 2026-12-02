@@ -104,7 +104,19 @@ esp_err_t wt_bsp_csi_power_init(wt_bsp_csi_power_t power, const wt_bsp_csi_power
         vTaskDelay((TickType_t)(delay_ticks + 1U));
     }
 
-    *power = (wt_bsp_csi_power_obj_t){ .enable_gpio = enable_gpio, .initialized = true };
+    *power = (wt_bsp_csi_power_obj_t){ .config = *config, .initialized = true };
+    return ESP_OK;
+}
+
+esp_err_t wt_bsp_csi_power_get_config(wt_bsp_csi_power_t power, wt_bsp_csi_power_config_t *out_config)
+{
+    if (power == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!power->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = power->config;
     return ESP_OK;
 }
 
@@ -118,7 +130,7 @@ esp_err_t wt_bsp_csi_power_deinit(wt_bsp_csi_power_t power)
     }
 
     /* The BSP releases CSI and the shared I2C bus before this GPIO. */
-    esp_err_t ret = gpio_reset_pin((gpio_num_t)power->enable_gpio);
+    esp_err_t ret = gpio_reset_pin((gpio_num_t)power->config.enable_gpio);
     if (ret == ESP_OK) {
         *power = (wt_bsp_csi_power_obj_t){0};
     }
@@ -143,6 +155,18 @@ esp_err_t wt_bsp_csi_init(wt_bsp_csi_t csi, const wt_bsp_csi_config_t *config)
         .fd = -1,
         .initialized = true,
     };
+    return ESP_OK;
+}
+
+esp_err_t wt_bsp_csi_get_config(wt_bsp_csi_t csi, wt_bsp_csi_config_t *out_config)
+{
+    if (csi == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!csi->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = csi->config;
     return ESP_OK;
 }
 

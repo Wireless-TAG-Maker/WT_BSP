@@ -70,6 +70,18 @@ esp_err_t wt_bsp_sdmmc_init(wt_bsp_sdmmc_t sdmmc, const wt_bsp_sdmmc_config_t *c
     return ESP_OK;
 }
 
+esp_err_t wt_bsp_sdmmc_get_config(wt_bsp_sdmmc_t sdmmc, wt_bsp_sdmmc_config_t *out_config)
+{
+    if (sdmmc == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!sdmmc->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = sdmmc->config;
+    return ESP_OK;
+}
+
 esp_err_t wt_bsp_sdmmc_mount(wt_bsp_sdmmc_t sdmmc, const char *path)
 {
     return wt_bsp_sdmmc_mount_with_speed(sdmmc, path, WT_BSP_SDMMC_SPEED_DEFAULT);

@@ -125,6 +125,19 @@ typedef struct {
 esp_err_t wt_bsp_rgb_init(wt_bsp_rgb_t rgb, const wt_bsp_rgb_config_t *config);
 
 /**
+ * @brief Copy the strip configuration supplied during initialization.
+ *
+ * The caller serializes this query with initialization and deinitialization.
+ *
+ * @param[in] rgb Initialized RGB strip handle.
+ * @param[out] out_config Caller-owned configuration copy, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG The handle or output pointer is NULL.
+ * @retval ESP_ERR_INVALID_STATE The strip is not initialized.
+ */
+esp_err_t wt_bsp_rgb_get_config(wt_bsp_rgb_t rgb, wt_bsp_rgb_config_t *out_config);
+
+/**
  * @brief Update a buffered pixel. Call wt_bsp_rgb_refresh() to display it.
  *
  * @param[in,out] rgb Initialized RGB strip handle.

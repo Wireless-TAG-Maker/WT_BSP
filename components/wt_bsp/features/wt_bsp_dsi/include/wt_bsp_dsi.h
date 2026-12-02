@@ -170,6 +170,19 @@ typedef struct {
 esp_err_t wt_bsp_dsi_init(wt_bsp_dsi_t dsi, const wt_bsp_dsi_config_t *config);
 
 /**
+ * @brief Copy the panel and wiring configuration supplied during initialization.
+ *
+ * Available after initialization, including while the display is closed.
+ * @param[in] dsi Initialized DSI display object.
+ * @param[out] out_config Caller-owned destination, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG Either pointer is NULL.
+ * @retval ESP_ERR_INVALID_STATE The object is not initialized.
+ * @note Serialize this query with initialization and deinitialization of the same object.
+ */
+esp_err_t wt_bsp_dsi_get_config(wt_bsp_dsi_t dsi, wt_bsp_dsi_config_t *out_config);
+
+/**
  * @brief Open the DSI link and panel with the controlled backlight off.
  *
  * Configure PSRAM with heap allocation enabled for the SDK-owned frame buffer.

@@ -90,13 +90,13 @@ feature 扩展点应让模块通过新增文件接入 BSP。每个 feature 维�
 
 | 文件 | 要提供的内容 |
 | --- | --- |
-| `include/wt_bsp_gpio_led.h` | 不透明句柄 `wt_bsp_gpio_led_t`、配置类型 `wt_bsp_gpio_led_config_t`、初始化、清理和设备操作接口。 |
+| `include/wt_bsp_gpio_led.h` | 不透明句柄 `wt_bsp_gpio_led_t`、配置类型 `wt_bsp_gpio_led_config_t`、初始化、配置查询、清理和设备操作接口。 |
 | `include/wt_bsp_gpio_led_port.h` | 包含公共头，并定义可由调用方静态分配的完整类型 `wt_bsp_gpio_led_obj_t`。 |
 | `wt_bsp_gpio_led.c` | 实现驱动和生命周期。固定接线通过配置传入，硬件资源由驱动成对获取和释放。 |
 | `CMakeLists.txt` | 注册源文件和 `include`。公共头及 port 头需要的组件用 `REQUIRES`，实现专用的依赖用 `PRIV_REQUIRES`。 |
 | `config/Kconfig` | 声明该 feature 的板卡能力、外设开关和构建依赖值。 |
 
-生成器按下面的类型和函数名连接驱动。将这些声明放入公共头，并包含 `<stdbool.h>` 和 `esp_err.h`。
+将下面的类型和函数声明放入公共头，并包含 `<stdbool.h>` 和 `esp_err.h`。生成器用配置类型和初始化、清理接口连接驱动。
 
 ```c
 typedef struct wt_bsp_gpio_led_obj_t *wt_bsp_gpio_led_t;
@@ -108,8 +108,12 @@ typedef struct {
 
 esp_err_t wt_bsp_gpio_led_init(wt_bsp_gpio_led_t led,
                              const wt_bsp_gpio_led_config_t *config);
+esp_err_t wt_bsp_gpio_led_get_config(wt_bsp_gpio_led_t led,
+                                    wt_bsp_gpio_led_config_t *out_config);
 esp_err_t wt_bsp_gpio_led_deinit(wt_bsp_gpio_led_t led);
 ```
+
+每个公开设备对象提供带类型的 `wt_bsp_<feature>_get_config()`。初始化成功后即可查询，包括打开设备或挂载介质之前。接口只在成功时将初始化配置复制到调用方的输出结构体，内嵌数组随结构体一起复制。配置副本归调用方。空句柄或空输出指针返回 `ESP_ERR_INVALID_ARG`，未初始化的对象返回 `ESP_ERR_INVALID_STATE`。调用方将查询与初始化、反初始化串行执行。应用通过此接口取得板级接线，例如配网示例从 BOOT 按键的配置读取网页显示的 GPIO。
 
 在 `wt_bsp_gpio_led_port.h` 提供完整的静态对象类型。结构体标签要与公共头的句柄声明一致，类型别名供生成的 `board.c` 使用。
 

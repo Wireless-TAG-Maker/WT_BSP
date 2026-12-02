@@ -56,13 +56,24 @@ esp_err_t wt_bsp_rgb_init(wt_bsp_rgb_t rgb, const wt_bsp_rgb_config_t *config)
     led_strip_handle_t strip = NULL;
     esp_err_t ret = led_strip_new_rmt_device(&strip_config, &rmt_config, &strip);
     if (ret == ESP_OK) {
-        rgb->strip = strip;
-        rgb->led_count = config->led_count;
+        *rgb = (wt_bsp_rgb_obj_t){ .strip = strip, .config = *config };
     }
     return ret;
 #else
     return ESP_ERR_NOT_SUPPORTED;
 #endif
+}
+
+esp_err_t wt_bsp_rgb_get_config(wt_bsp_rgb_t rgb, wt_bsp_rgb_config_t *out_config)
+{
+    if (rgb == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (rgb->strip == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = rgb->config;
+    return ESP_OK;
 }
 
 esp_err_t wt_bsp_rgb_set_pixel(wt_bsp_rgb_t rgb, uint32_t index, wt_bsp_rgb_color_t color)
@@ -73,7 +84,7 @@ esp_err_t wt_bsp_rgb_set_pixel(wt_bsp_rgb_t rgb, uint32_t index, wt_bsp_rgb_colo
     if (rgb->strip == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (index >= rgb->led_count) {
+    if (index >= rgb->config.led_count) {
         return ESP_ERR_INVALID_ARG;
     }
     return led_strip_set_pixel(rgb->strip, index, color.r, color.g, color.b);

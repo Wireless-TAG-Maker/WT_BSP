@@ -62,6 +62,18 @@ esp_err_t wt_bsp_touch_init(wt_bsp_touch_t touch, const wt_bsp_touch_config_t *c
     return ESP_OK;
 }
 
+esp_err_t wt_bsp_touch_get_config(wt_bsp_touch_t touch, wt_bsp_touch_config_t *out_config)
+{
+    if (touch == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!touch->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = touch->config;
+    return ESP_OK;
+}
+
 esp_err_t wt_bsp_touch_open(wt_bsp_touch_t touch, i2c_master_bus_handle_t bus)
 {
     if (touch == NULL || bus == NULL) {

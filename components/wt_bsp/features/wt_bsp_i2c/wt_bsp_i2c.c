@@ -47,7 +47,24 @@ esp_err_t wt_bsp_i2c_init(wt_bsp_i2c_t i2c, const wt_bsp_i2c_config_t *config)
         .clk_source = I2C_CLK_SRC_DEFAULT,
         .flags.enable_internal_pullup = config->enable_internal_pullup,
     };
-    return i2c_new_master_bus(&bus_config, &i2c->bus);
+    i2c_master_bus_handle_t bus = NULL;
+    esp_err_t ret = i2c_new_master_bus(&bus_config, &bus);
+    if (ret == ESP_OK) {
+        *i2c = (wt_bsp_i2c_obj_t){ .bus = bus, .config = *config };
+    }
+    return ret;
+}
+
+esp_err_t wt_bsp_i2c_get_config(wt_bsp_i2c_t i2c, wt_bsp_i2c_config_t *out_config)
+{
+    if (i2c == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (i2c->bus == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = i2c->config;
+    return ESP_OK;
 }
 
 i2c_master_bus_handle_t wt_bsp_i2c_get_handle(wt_bsp_i2c_t i2c)
@@ -67,7 +84,7 @@ esp_err_t wt_bsp_i2c_deinit(wt_bsp_i2c_t i2c)
     /* Keep the bus handle if ESP-IDF reports an attached device or another error. */
     esp_err_t ret = i2c_del_master_bus(i2c->bus);
     if (ret == ESP_OK) {
-        i2c->bus = NULL;
+        *i2c = (wt_bsp_i2c_obj_t){0};
     }
     return ret;
 }

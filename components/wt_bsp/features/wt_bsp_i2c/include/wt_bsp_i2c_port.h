@@ -29,6 +29,11 @@ typedef struct wt_bsp_i2c_obj_t {
      * @brief Owned master bus handle, or NULL when the bus is released.
      */
     i2c_master_bus_handle_t bus;
+
+    /**
+     * @brief Copy of the master bus configuration supplied during initialization.
+     */
+    wt_bsp_i2c_config_t config;
 } wt_bsp_i2c_obj_t;
 
 /* ==================== [Global Prototypes] ================================= */

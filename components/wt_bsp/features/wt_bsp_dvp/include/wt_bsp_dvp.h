@@ -162,6 +162,20 @@ typedef struct {
 esp_err_t wt_bsp_dvp_init(wt_bsp_dvp_t dvp, const wt_bsp_dvp_config_t *config);
 
 /**
+ * @brief Copy the wiring and SCCB configuration supplied at initialization.
+ *
+ * @param[in] dvp Initialized DVP object.
+ * @param[out] out_config Caller-owned storage for the configuration copy, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG An argument is NULL.
+ * @retval ESP_ERR_INVALID_STATE The object is uninitialized.
+ *
+ * @note Available after initialization, including before open and after close.
+ *       Serialize this call with initialization and deinitialization.
+ */
+esp_err_t wt_bsp_dvp_get_config(wt_bsp_dvp_t dvp, wt_bsp_dvp_config_t *out_config);
+
+/**
  * @brief Configure the controller, start XCLK, and probe the selected sensor.
  *
  * Keep the borrowed SCCB bus and the constant sensor descriptor valid until

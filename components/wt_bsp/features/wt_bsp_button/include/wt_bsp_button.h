@@ -112,6 +112,17 @@ typedef struct {
 esp_err_t wt_bsp_button_init(wt_bsp_button_t button, const wt_bsp_button_config_t *config);
 
 /**
+ * @brief Copy the GPIO wiring saved at initialization.
+ *
+ * @param[in] button Initialized button handle. Serialize this call with initialization and deinitialization.
+ * @param[out] out_config Caller-owned configuration snapshot, written on success.
+ * @return ESP_OK on success.
+ * @return ESP_ERR_INVALID_ARG if @p button or @p out_config is NULL.
+ * @return ESP_ERR_INVALID_STATE if the button has not been initialized.
+ */
+esp_err_t wt_bsp_button_get_config(wt_bsp_button_t button, wt_bsp_button_config_t *out_config);
+
+/**
  * @brief Poll from one application task, approximately every 10 ms.
  *
  * @param[in,out] button Initialized button state machine.

@@ -88,7 +88,7 @@ typedef struct {
 /**
  * @brief Drive the CSI module enable GPIO and wait for the board-configured startup time.
  * @param[in,out] power Caller-owned object declared using wt_bsp_csi_power_port.h. Zero-initialize it before use.
- * @param[in] config Enable signal and startup delay, read only during the call.
+ * @param[in] config Enable signal and startup delay, copied on success.
  * @retval ESP_OK The GPIO is active and the startup delay has elapsed.
  * @retval ESP_ERR_INVALID_ARG A required pointer, GPIO or startup delay is invalid.
  * @retval ESP_ERR_INVALID_STATE The object already owns an enabled GPIO.
@@ -97,6 +97,18 @@ typedef struct {
  *       Serialize lifecycle calls and dedicate the GPIO to this object for its lifetime.
  */
 esp_err_t wt_bsp_csi_power_init(wt_bsp_csi_power_t power, const wt_bsp_csi_power_config_t *config);
+
+/**
+ * @brief Copy the board-level power configuration supplied during initialization.
+ *
+ * @param[in] power Initialized CSI power object.
+ * @param[out] out_config Caller-owned destination, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG Either pointer is NULL.
+ * @retval ESP_ERR_INVALID_STATE The object is not initialized.
+ * @note Serialize this query with initialization and deinitialization of the same object.
+ */
+esp_err_t wt_bsp_csi_power_get_config(wt_bsp_csi_power_t power, wt_bsp_csi_power_config_t *out_config);
 
 /**
  * @brief Release the module enable GPIO and reset the caller-owned object.
@@ -116,6 +128,19 @@ esp_err_t wt_bsp_csi_power_deinit(wt_bsp_csi_power_t power);
  * @note Serialize calls for the same object from one application task or with an application lock.
  */
 esp_err_t wt_bsp_csi_init(wt_bsp_csi_t csi, const wt_bsp_csi_config_t *config);
+
+/**
+ * @brief Copy the sensor wiring and bus configuration supplied during initialization.
+ *
+ * Available after initialization, including while the CSI device is closed.
+ * @param[in] csi Initialized CSI object.
+ * @param[out] out_config Caller-owned destination, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG Either pointer is NULL.
+ * @retval ESP_ERR_INVALID_STATE The object is not initialized.
+ * @note Serialize this query with initialization and deinitialization of the same object.
+ */
+esp_err_t wt_bsp_csi_get_config(wt_bsp_csi_t csi, wt_bsp_csi_config_t *out_config);
 
 /**
  * @brief Probe and open the ESP Video MIPI CSI device with an existing master bus.

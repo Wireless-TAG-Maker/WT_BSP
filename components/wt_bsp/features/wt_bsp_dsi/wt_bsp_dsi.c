@@ -142,6 +142,18 @@ esp_err_t wt_bsp_dsi_init(wt_bsp_dsi_t dsi, const wt_bsp_dsi_config_t *config)
     return ESP_OK;
 }
 
+esp_err_t wt_bsp_dsi_get_config(wt_bsp_dsi_t dsi, wt_bsp_dsi_config_t *out_config)
+{
+    if (dsi == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!dsi->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = dsi->config;
+    return ESP_OK;
+}
+
 esp_err_t wt_bsp_dsi_open(wt_bsp_dsi_t dsi)
 {
     return wt_bsp_dsi_open_with_options(dsi, NULL);

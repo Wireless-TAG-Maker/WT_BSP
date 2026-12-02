@@ -33,9 +33,9 @@ typedef struct wt_bsp_rgb_obj_t {
     struct led_strip_t *strip;
 
     /**
-     * @brief Number of pixels available to the initialized driver.
+     * @brief Copy of the strip configuration supplied during initialization.
      */
-    uint32_t led_count;
+    wt_bsp_rgb_config_t config;
 } wt_bsp_rgb_obj_t;
 
 /* ==================== [Global Prototypes] ================================= */

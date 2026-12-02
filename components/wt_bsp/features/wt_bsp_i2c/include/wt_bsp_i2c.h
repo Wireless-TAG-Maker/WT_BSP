@@ -75,6 +75,20 @@ typedef struct {
 esp_err_t wt_bsp_i2c_init(wt_bsp_i2c_t i2c, const wt_bsp_i2c_config_t *config);
 
 /**
+ * @brief Copy the master bus configuration supplied during initialization.
+ *
+ * A port value of -1 represents the original request for automatic port selection.
+ * The caller serializes this query with initialization and deinitialization.
+ *
+ * @param[in] i2c Initialized bus object.
+ * @param[out] out_config Caller-owned configuration copy, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG The handle or output pointer is NULL.
+ * @retval ESP_ERR_INVALID_STATE The object has no initialized bus.
+ */
+esp_err_t wt_bsp_i2c_get_config(wt_bsp_i2c_t i2c, wt_bsp_i2c_config_t *out_config);
+
+/**
  * @brief Borrow the native ESP-IDF master bus handle.
  *
  * The bus object owns the handle. Borrowers release their attached devices and

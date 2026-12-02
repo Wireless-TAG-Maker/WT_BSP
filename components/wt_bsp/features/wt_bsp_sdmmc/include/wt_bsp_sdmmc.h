@@ -140,6 +140,21 @@ typedef struct {
 esp_err_t wt_bsp_sdmmc_init(wt_bsp_sdmmc_t sdmmc, const wt_bsp_sdmmc_config_t *config);
 
 /**
+ * @brief Copy the slot wiring and electrical configuration supplied at initialization.
+ *
+ * @param[in] sdmmc Initialized slot handle.
+ * @param[out] out_config Caller-owned storage for the configuration copy, written on success.
+ *
+ * @return ESP_OK on success.
+ * @return ESP_ERR_INVALID_ARG if either argument is NULL.
+ * @return ESP_ERR_INVALID_STATE if the slot is uninitialized.
+ *
+ * @note Available after initialization, including before mount and after unmount.
+ *       Serialize this call with initialization and deinitialization.
+ */
+esp_err_t wt_bsp_sdmmc_get_config(wt_bsp_sdmmc_t sdmmc, wt_bsp_sdmmc_config_t *out_config);
+
+/**
  * @brief Mount the card at Default Speed without formatting it.
  *
  * @param[in,out] sdmmc Initialized slot handle.

@@ -90,6 +90,18 @@ esp_err_t wt_bsp_dvp_init(wt_bsp_dvp_t dvp, const wt_bsp_dvp_config_t *config)
     return ESP_OK;
 }
 
+esp_err_t wt_bsp_dvp_get_config(wt_bsp_dvp_t dvp, wt_bsp_dvp_config_t *out_config)
+{
+    if (!dvp || !out_config) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!dvp->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    *out_config = dvp->config;
+    return ESP_OK;
+}
+
 esp_err_t wt_bsp_dvp_open(wt_bsp_dvp_t dvp, i2c_master_bus_handle_t bus, const wt_bsp_dvp_sensor_t *sensor)
 {
     if (!dvp || !bus || !sensor || !sensor->configure || !sensor->set_stream ||

@@ -107,6 +107,20 @@ typedef esp_lcd_touch_point_data_t wt_bsp_touch_point_t;
 esp_err_t wt_bsp_touch_init(wt_bsp_touch_t touch, const wt_bsp_touch_config_t *config);
 
 /**
+ * @brief Copy the controller and coordinate configuration supplied at initialization.
+ *
+ * @param[in] touch Initialized touch object.
+ * @param[out] out_config Caller-owned storage for the configuration copy, written on success.
+ * @retval ESP_OK The configuration was copied.
+ * @retval ESP_ERR_INVALID_ARG An argument is NULL.
+ * @retval ESP_ERR_INVALID_STATE The object is uninitialized.
+ *
+ * @note Available after initialization, including before open and after close.
+ *       Serialize this call with initialization and deinitialization.
+ */
+esp_err_t wt_bsp_touch_get_config(wt_bsp_touch_t touch, wt_bsp_touch_config_t *out_config);
+
+/**
  * @brief Probe the configured controller and open it on a borrowed I2C bus.
  *
  * The caller supplies a powered module and a live I2C master bus. The driver

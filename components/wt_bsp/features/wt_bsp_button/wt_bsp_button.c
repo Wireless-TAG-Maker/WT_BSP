@@ -64,6 +64,19 @@ esp_err_t wt_bsp_button_init(wt_bsp_button_t button, const wt_bsp_button_config_
     return ESP_OK;
 }
 
+esp_err_t wt_bsp_button_get_config(wt_bsp_button_t button, wt_bsp_button_config_t *out_config)
+{
+    if (button == NULL || out_config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!button->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    *out_config = button->config;
+    return ESP_OK;
+}
+
 esp_err_t wt_bsp_button_poll(wt_bsp_button_t button, wt_bsp_button_event_t *event)
 {
     if (button == NULL || event == NULL) {

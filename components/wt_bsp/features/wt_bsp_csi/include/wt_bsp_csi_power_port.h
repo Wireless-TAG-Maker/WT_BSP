@@ -26,9 +26,9 @@
  */
 typedef struct wt_bsp_csi_power_obj_t {
     /**
-     * @brief Owned output GPIO, valid while initialized is true.
+     * @brief Enable GPIO, active level and startup timing saved during initialization.
      */
-    int enable_gpio;
+    wt_bsp_csi_power_config_t config;
 
     /**
      * @brief True when the GPIO is configured and the module startup delay has elapsed.
