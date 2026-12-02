@@ -1,0 +1,25 @@
+menu "Wi-Fi provisioning example"
+
+    config WT_WIFI_PROV_EXAMPLE_HOTSPOT_NAME
+        string "Initial provisioning hotspot name"
+        default "WT-Setup-31"
+        help
+            WPA2 provisioning hotspot SSID used before settings are saved.
+            The SSID can have at most 32 bytes.
+
+    config WT_WIFI_PROV_EXAMPLE_HOTSPOT_PASSWORD
+        string "Initial provisioning hotspot password"
+        default "configure123"
+        help
+            WPA2 password used before settings are saved. Use 8 to 63 characters.
+
+    config WT_WIFI_PROV_EXAMPLE_SD_STORAGE
+        bool "Mount microSD for filesystem-backed settings"
+        depends on WT_BSP_BOARD_WT9932S31_TINY && WT_BSP_BOARD_HAS_SDMMC && SOC_SDMMC_HOST_SUPPORTED
+        select WT_BSP_ENABLE_SDMMC
+        help
+            Mount a writable FAT volume on the native Wi-Fi board at /data.
+            The web settings can then switch from NVS to /data/wifi_provisioning.json.
+            The card must already be formatted. The example does not format it.
+
+endmenu
