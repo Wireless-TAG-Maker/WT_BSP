@@ -69,16 +69,29 @@ void app_main(void)
 | 工程 | 行为 |
 | --- | --- |
 | [Hello World](examples/get-started/hello_world/README.md) | 检查 BSP 初始化，在串口打印板名和硬件版本。 |
+| [管线入门](examples/get-started/pipeline_basic/README.md) | 用三个同步节点产生整数 1～8、将其翻倍并打印，演示如何连接和运行一条管线。 |
+| [用 P4 烧录板载 C61](examples/get-started/p4_flash_c61/README.md) | 通过 FUSB 将 P4 配置为烧录器，再通过 HUSB 给 C61 烧录 Hello World 并查看串口输出。 |
 | [SDMMC](examples/peripherals/sdmmc/README.md) | 以四线 SDMMC 将卡挂载到 `/sdcard`，成功后立即卸载并保留卡上数据。 |
 | [按键](examples/peripherals/button/README.md) | 轮询板载按键，在串口报告按下、释放、点击次数和长按。 |
 | [RGB](examples/peripherals/rgb/README.md) | 循环显示红、绿、蓝，并在串口报告当前颜色。 |
 | [MIPI DSI 彩条](examples/peripherals/dsi/README.md) | 在三款 ESP32-P4 板卡配套的 ST7102 屏幕上显示红、绿、蓝纵向彩条。 |
 | [触摸画板](examples/peripherals/touch_draw/README.md) | 读取 ST7123 触点，在 ST7102 屏幕上绘制单指笔画。 |
+| [LVGL 8 DSI 移植](examples/gui/lvgl8_dsi/README.md) | 在三款 P4 上用 LVGL 8 实现背光滑条，演示局部刷屏时如何将 32 位像素打包为面板的 RGB888。 |
+| [LVGL 9 DSI 移植](examples/gui/lvgl9_dsi/README.md) | 用乐鑫 LVGL Port 注册 DSI 屏幕和触摸设备，以 RGB888 绘制同一亮度滑条。 |
+| [ESP-GSP DSI 移植](examples/gui/esp_gsp_dsi/README.md) | 构建时将 JSON 滑条场景编译进固件，运行时由触摸事件控制屏幕背光。 |
+| [MIPI CSI 摄像头本地取景](examples/media/csi_to_dsi/README.md) | 三款 P4 板使用 SC2336 的 552 × 368 取景窗口，经 PPA 校正比例后输出到 480 × 640、120 Hz 的 ST7102 竖屏。 |
 | [MIPI CSI 转高速 USB UVC](examples/media/csi_to_uvc/README.md) | 通过管线采集 SC2336 图像并进行硬件 JPEG 编码，从 HUSB 向电脑输出 1080p30 MJPEG 视频。 |
+| [MIPI CSI 网页预览](examples/media/csi_to_web/README.md) | 在 WT9932P4C61-TINY 上通过板载 ESP32-C61 建立热点，浏览器通过 fMP4 预览 SC2336 的 1080p H.264 视频。 |
 | [MIPI CSI 画面取色](examples/media/csi_to_rgb/README.md) | 从 SC2336 画面提取主色和次色，用板载 RGB 显示，并通过 BOOT 切换颜色和开关灯。 |
 | [MIPI CSI 保存 AVI](examples/media/csi_save_avi/README.md) | 上电后录制 10 秒，将 SC2336 图像编码并封装为 MJPEG AVI，再卸载 microSD。 |
 | [MIPI CSI 保存 MJPEG](examples/media/csi_save_mjpeg/README.md) | 上电后录制 10 秒，将 SC2336 的 JPEG 帧依次写入一个 MJPEG 文件，再卸载 microSD。 |
+| [MIPI CSI 保存 H.264](examples/media/csi_save_h264/README.md) | 上电后录制约 10 秒，将 SC2336 的 1080p 画面硬件编码为 H.264，按帧写入 microSD。 |
+| [原生 Wi-Fi 网页配网](examples/network/wifi_provisioning/README.md) | 在 WT9932S31-TINY 上通过内置网页配网，支持将设置保存在 NVS 或 microSD。 |
+| [ESP-Hosted 网页配网](examples/network/esp_hosted_provisioning/README.md) | 在 WT9932P4C61-TINY 上通过板载 ESP32-C61 配网和管理网络记录，显示协处理器固件版本。 |
+| [ESP-Hosted Wi-Fi STA](examples/network/esp_hosted_sta/README.md) | 在 WT9932P4C61-TINY 上通过板载 ESP32-C61 连接 Wi-Fi，打印主机与协处理器版本和 DHCP 地址。 |
+| [ESP-Hosted Wi-Fi AP](examples/network/esp_hosted_ap/README.md) | 在 WT9932P4C61-TINY 上通过板载 ESP32-C61 启动 Wi-Fi 热点，报告客户端连接和 DHCP 地址分配。 |
 | [DVP 转高速 USB UVC](examples/media/dvp_to_uvc/README.md) | 在 WT9932S31-TINY 上通过管线采集 GC2145 并进行硬件 JPEG 编码，从 J1 输出 720p30 MJPEG。 |
+| [DVP 网页预览](examples/media/dvp_to_web/README.md) | 在 WT9932S31-TINY 上通过原生 Wi-Fi 建立热点，在浏览器预览 GC2145 的 720p MJPEG 画面。 |
 | [DVP 画面取色](examples/media/dvp_to_rgb/README.md) | 在 WT9932S31-TINY 上从 GC2145 画面提取主色和次色，用板载 RGB 显示，并通过 BOOT 切换颜色和开关灯。 |
 | [DVP 保存 AVI](examples/media/dvp_save_avi/README.md) | 在 WT9932S31-TINY 上自动录制 GC2145 画面，封装为 MJPEG AVI 并保存到 microSD。 |
 | [DVP 保存 MJPEG](examples/media/dvp_save_mjpeg/README.md) | 在 WT9932S31-TINY 上自动录制 GC2145 画面，将 JPEG 帧依次写入 microSD 上的 MJPEG 文件。 |
@@ -93,6 +106,7 @@ void app_main(void)
 | [MIPI DSI](examples/benchmark/dsi/README.md) | 连续 5 秒整屏换色期间的扫描帧率和完成换帧帧率。 |
 | [MIPI CSI](examples/benchmark/csi/README.md) | SC2336 在 720p 和 1080p 下，经 ISP 输出 RGB565、RGB888 和 YUV422 的实际采集帧率。 |
 | [DVP](examples/benchmark/dvp/README.md) | GC2145 的 720p UYVY 采集帧率、帧长和首帧 CRC32。 |
+| [Wi-Fi iPerf](examples/benchmark/wifi_iperf/README.md) | 通过 S31 原生 Wi-Fi 或 P4C61 的 ESP-Hosted，以 AP 或 STA 模式测量双向 TCP、UDP 吞吐。 |
 
 ## 项目结构
 
