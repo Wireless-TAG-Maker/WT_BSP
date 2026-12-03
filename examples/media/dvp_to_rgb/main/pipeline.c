@@ -11,10 +11,8 @@
 
 #include "pipeline.h"
 
-#include "dvp.h"
 #include "esp_check.h"
 #include "esp_log.h"
-#include "wt_bsp_dvp_gc2145.h"
 
 /* ==================== [Defines] =========================================== */
 
@@ -25,33 +23,35 @@ _Static_assert(sizeof(media_color_rgb_t) == sizeof(wt_bsp_rgb_color_t), "RGB nod
 
 /* ==================== [Static Prototypes] ================================= */
 
-static esp_err_t next_frame(void *context, wt_pipeline_data_t *output, wt_pipeline_input_result_t *result);
 static esp_err_t select_on_button(void *context, media_button_event_t event);
 static esp_err_t toggle_on_button(void *context, media_button_event_t event);
 
 /* ==================== [Static Variables] ================================== */
 
 static const char *TAG = "pipeline";
-static const media_color_config_t s_color_config = {
-    .width = WT_BSP_DVP_GC2145_720P_WIDTH,
-    .height = WT_BSP_DVP_GC2145_720P_HEIGHT,
-    .stride = WT_BSP_DVP_GC2145_720P_WIDTH * 2U,
-    /* 8 位 DVP 按摄像头的发送顺序保存字节，RGB565 的高字节在前。 */
-    .read_pixel = media_color_read_rgb565_be,
-};
 
 /* ==================== [Macros] ============================================ */
 
 /* ==================== [Global Functions] ================================== */
 
-esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_dvp_t dvp, wt_bsp_button_t button, media_rgb_node_t *rgb)
+esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_dvp_t dvp, const wt_bsp_dvp_format_t *format,
+                           wt_bsp_button_t button, media_rgb_node_t *rgb)
 {
-    if (pipeline == NULL || dvp == NULL || button == NULL || rgb == NULL) {
+    if (pipeline == NULL || dvp == NULL || format == NULL || button == NULL || rgb == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
+    ESP_RETURN_ON_FALSE(format->pixel_format == WT_BSP_DVP_PIX_FMT_RGB565_BE, ESP_ERR_NOT_SUPPORTED,
+                        TAG, "Expected packed RGB565 with the high byte first");
 
-    ESP_RETURN_ON_ERROR(media_color_init(&pipeline->color, &s_color_config), TAG, "Configure color node");
+    /* 8 位 DVP 紧密保存像素，高低字节顺序由所选传感器模式决定。 */
+    const media_color_config_t color_config = {
+        .width = format->width, .height = format->height, .stride = (size_t)format->width * 2U,
+        .read_pixel = media_color_read_rgb565_be,
+    };
+    ESP_RETURN_ON_ERROR(media_color_init(&pipeline->color, &color_config), TAG, "Configure color node");
 
+    /* 每轮先轮询按键，查询摄像头时立即返回以便继续处理按键。 */
+    pipeline->source = (media_dvp_source_t){ .dvp = dvp, .timeout_ms = 0 };
     pipeline->button = button;
     pipeline->rgb = rgb;
     pipeline->color_processor = (wt_pipeline_processor_t){
@@ -71,11 +71,7 @@ esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_dvp_t dvp, wt_bsp_button
     };
 
     const wt_pipeline_config_t nodes = {
-        .source = {
-            .node.context = dvp,
-            .next = next_frame,
-            .release = media_dvp_release,
-        },
+        .source = media_dvp_source_node(&pipeline->source),
         .processors = &pipeline->color_processor,
         .processor_count = 1,
         .sink = {
@@ -99,26 +95,6 @@ esp_err_t pipeline_step(pipeline_t *pipeline)
 }
 
 /* ==================== [Static Functions] ================================== */
-
-static esp_err_t next_frame(void *context, wt_pipeline_data_t *output, wt_pipeline_input_result_t *result)
-{
-    wt_bsp_dvp_frame_t frame;
-
-    /* 零超时查询采集结果，让按键轮询不必等待新图像。 */
-    esp_err_t err = wt_bsp_dvp_acquire_frame(context, &frame, 0);
-    if (err == ESP_ERR_TIMEOUT) {
-        *output = (wt_pipeline_data_t){0};
-        *result = WT_PIPELINE_INPUT_IDLE;
-        return ESP_OK;
-    }
-    if (err != ESP_OK) {
-        return err;
-    }
-
-    *output = (wt_pipeline_data_t){ .data = frame.data, .size = frame.size };
-    *result = WT_PIPELINE_INPUT_DATA;
-    return ESP_OK;
-}
 
 static esp_err_t select_on_button(void *context, media_button_event_t event)
 {

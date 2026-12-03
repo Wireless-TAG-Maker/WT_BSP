@@ -14,8 +14,8 @@
 
 #include "button_events.h"
 #include "color_node.h"
+#include "dvp.h"
 #include "rgb_node.h"
-#include "wt_bsp_dvp.h"
 #include "wt_pipeline.h"
 
 #ifdef __cplusplus
@@ -34,6 +34,11 @@ typedef struct {
      * @brief 由应用启动并反初始化的取色管线。
      */
     wt_pipeline_obj_t graph;
+
+    /**
+     * @brief 管线运行期间借用的 DVP 句柄和单次取帧等待时间。
+     */
+    media_dvp_source_t source;
 
     /**
      * @brief 管线借用的取色处理节点描述符，须保留到管线反初始化。
@@ -68,13 +73,16 @@ typedef struct {
  *
  * @param[in,out] pipeline 调用方持有的零初始化状态。
  * @param[in,out] dvp 已配置的 DVP 实例，借用至管线反初始化。
+ * @param[in] format DVP 实报的紧密排列高字节在前 RGB565 格式，仅在本次调用时借用。
  * @param[in,out] button 已初始化的板载按键，借用至管线反初始化。
  * @param[in,out] rgb 已初始化的 RGB 节点，借用至管线反初始化。
  * @retval ESP_OK 管线已经就绪，可以启动。
  * @retval ESP_ERR_INVALID_ARG 必需的指针为空。
+ * @retval ESP_ERR_NOT_SUPPORTED 采集像素布局不匹配高字节在前的 RGB565。
  * @return 取色节点或管线初始化失败时，返回相应错误。
  */
-esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_dvp_t dvp, wt_bsp_button_t button, media_rgb_node_t *rgb);
+esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_dvp_t dvp, const wt_bsp_dvp_format_t *format,
+                           wt_bsp_button_t button, media_rgb_node_t *rgb);
 
 /**
  * @brief 先分发按键事件，再以零超时尝试处理一帧。

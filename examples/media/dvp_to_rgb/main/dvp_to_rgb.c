@@ -18,6 +18,8 @@
 #error "DVP to RGB requires S31-TINY, DVP, I2C, RGB, button, PSRAM and app_main on CPU0. See README.md."
 #endif
 
+#include <inttypes.h>
+
 #include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -73,13 +75,16 @@ void app_main(void)
     rgb_ready = true;
 
     /* 在 CPU0 打开、启动和释放 DVP，让中断在安装它的核上清理。 */
-    ESP_GOTO_ON_ERROR(wt_bsp_dvp_open(dvp, wt_bsp_i2c_get_handle(sccb), &wt_bsp_dvp_gc2145_720p30_rgb565),
+    const wt_bsp_dvp_format_t expected = { .pixel_format = WT_BSP_DVP_PIX_FMT_RGB565_BE };
+    wt_bsp_dvp_format_t actual;
+    ESP_GOTO_ON_ERROR(media_dvp_open_format(dvp, wt_bsp_i2c_get_handle(sccb), &wt_bsp_dvp_gc2145_720p30_rgb565,
+                                           &expected, &actual),
                      cleanup, TAG, "Open GC2145");
-    ESP_GOTO_ON_ERROR(pipeline_connect(&s_pipeline, dvp, button, &s_rgb), cleanup, TAG, "Connect nodes");
+    ESP_GOTO_ON_ERROR(pipeline_connect(&s_pipeline, dvp, &actual, button, &s_rgb), cleanup, TAG, "Connect nodes");
     ESP_GOTO_ON_ERROR(wt_bsp_dvp_start(dvp, s_capture_buffers, WT_BSP_DVP_BUFFER_COUNT),
                      cleanup, TAG, "Start DVP capture");
     ESP_GOTO_ON_ERROR(wt_pipeline_start(&s_pipeline.graph), cleanup, TAG, "Start pipeline");
-    ESP_LOGI(TAG, "DVP %ux%u RGB565 ready on %s", WT_BSP_DVP_GC2145_720P_WIDTH, WT_BSP_DVP_GC2145_720P_HEIGHT,
+    ESP_LOGI(TAG, "DVP %" PRIu32 "x%" PRIu32 " RGB565 ready on %s", actual.width, actual.height,
              wt_bsp_board_get_name(wt_bsp_get_board()));
 
     /* 按键和管线由同一任务驱动，处理缓存颜色时无需跨任务交接。 */
