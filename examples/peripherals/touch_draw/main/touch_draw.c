@@ -96,7 +96,7 @@ static void run_canvas(void)
         return;
     }
 
-    const wt_bsp_dsi_open_options_t options = WT_BSP_DSI_ST7102_120HZ_OPTIONS(1);
+    const wt_bsp_dsi_open_options_t options = WT_BSP_DSI_ST7102_60HZ_OPTIONS(1);
     ESP_RETURN_VOID_ON_ERROR(wt_bsp_dsi_open_with_options(dsi, &options), TAG, "Open display");
     ESP_RETURN_VOID_ON_ERROR(wt_bsp_touch_open(touch, bus), TAG, "Open touch");
     memset(s_brush, 0xff, sizeof(s_brush));

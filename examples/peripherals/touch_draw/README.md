@@ -13,6 +13,8 @@
 
 准备上表中的任一板卡、带 ST7123 触摸功能的配套 480 × 640 ST7102 MIPI DSI 屏幕，以及一根 USB 数据线。断电后确认排线方向，再连接并按模组要求供电。烧录和查看串口日志使用板卡的 FUSB USB Serial/JTAG 接口。
 
+画板初始化时向 ST7102 发送 50% 的亮度设定值。J1 排线没有独立的背光 PWM 或屏幕复位引脚。BSP 通过 DSI 命令软复位 ST7102，并将亮度设定值发送给面板。本次实测的 P4C61-TINY 配套屏接受了亮度命令，拖动 GUI 滑条时整屏背光没有可见变化。 [DSI 接线与亮度控制](../dsi/README.md#板卡接线与亮度控制)
+
 默认配置下运行画板时只接触摸屏。WT9932P4C61-TINY 同时接入两个模组时，请参照下文配置工程。 [同接摄像头和触摸屏](#wt9932p4c61-tiny-同接摄像头和触摸屏)
 
 触摸控制器通过板载 I²C0 通信，SDA 为 GPIO7，SCL 为 GPIO8，7 位地址为 `0x55`。 [板卡配置示例](../../../components/wt_bsp/boards/WT9932P4C61-TINY/board.json)
@@ -26,7 +28,7 @@ cd examples/peripherals/touch_draw
 idf.py set-board
 ```
 
-屏幕使用 BSP 的 ST7102 120 Hz 时序，像素时钟约 53.33 MHz，理论扫描频率为 119.97 Hz。显示控制器持续扫描 PSRAM 中的一块 RGB888 帧缓冲。应用每轮读取触点、按需绘制后等待 20 ms，触摸采样最高约 50 次/秒。拖动手指时，画板将相邻采样点连成线。 [显示时序与实测](../../benchmark/dsi/README.md) · [触摸轮询与绘图](main/touch_draw.c)
+屏幕使用 BSP 的 ST7102 60 Hz 时序，像素时钟约 26.67 MHz，理论扫描频率为 59.99 Hz。显示控制器持续扫描 PSRAM 中的一块 RGB888 帧缓冲。应用每轮读取触点、按需绘制后等待 20 ms，触摸采样最高约 50 次/秒。拖动手指时，画板将相邻采样点连成线。 [60 Hz 时序实测](../../benchmark/dsi/README.md#60-hz-常规时序对照) · [触摸轮询与绘图](main/touch_draw.c)
 
 ### 构建与烧录
 
@@ -43,12 +45,20 @@ idf.py -p PORT flash monitor
 
 启动后屏幕显示黑色画布。单指按下时画出白点，拖动时连接采样点。抬手结束当前笔画，再次按下开始新的一笔。复位板卡即可清空画布。串口报告画布尺寸和每一笔的起点。
 
+WT9932P4C61-TINY 实板启用 `WT_BSP_ENABLE_CSI` 后，成功读取 ST7102 和 ST7123 的设备信息，并完成画布初始化。
+
+```log
+I (1300) st7102: LCD ID: 80 A0 FB
+I (1570) ST7123: Firmware version: 1(1.71.1.5), Max.X: 480, Max.Y: 640, Max.Touchs: 5
+I (1580) touch_draw: Canvas ready (480 x 640)
+```
+
 下面是 WT9932P4C61-TINY 在预置触点 `(100, 200)` 时的仿真串口日志节选。
 
 ```log
 I (436) touch_draw: BSP ready on WT9932P4C61-TINY
-I (726) touch_draw: Canvas ready (480 x 640)
-I (726) touch_draw: Stroke started at (100, 200)
+I (696) touch_draw: Canvas ready (480 x 640)
+I (696) touch_draw: Stroke started at (100, 200)
 ```
 
 ## 本地仿真
