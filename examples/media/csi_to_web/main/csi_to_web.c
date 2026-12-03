@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "linux/videodev2.h"
+#include "csi.h"
 #include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_event.h"
@@ -125,14 +126,13 @@ void app_main(void)
     wt_bsp_csi_t csi = wt_bsp_get_handle(WT_BSP_DEVICE_CSI);
     wt_bsp_i2c_t sccb = wt_bsp_get_handle(WT_BSP_DEVICE_I2C0);
     esp_err_t ret;
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_open(csi, wt_bsp_i2c_get_handle(sccb)), cleanup, TAG, "Open CSI camera");
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_set_pixel_format(csi, V4L2_PIX_FMT_YUV420), cleanup, TAG, "Select CSI YUV420");
-    wt_bsp_csi_format_t format;
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_get_format(csi, &format), cleanup, TAG, "Read CSI format");
-    ESP_GOTO_ON_FALSE(format.width == FRAME_WIDTH && format.height == FRAME_HEIGHT &&
-                      format.pixel_format == V4L2_PIX_FMT_YUV420 &&
-                      (format.bytes_per_line == 0 || format.bytes_per_line == FRAME_WIDTH * 3U / 2U),
-                      ESP_ERR_NOT_SUPPORTED, cleanup, TAG, "SC2336 must supply packed 1920x1080 YUV420");
+    /* P4 的 H.264 编码器直接读取 ISP 交替输出的 UYY/VYY 行。 */
+    const wt_bsp_csi_format_t capture = {
+        .width = FRAME_WIDTH, .height = FRAME_HEIGHT,
+        .pixel_format = V4L2_PIX_FMT_YUV420, .bytes_per_line = FRAME_WIDTH * 3U / 2U,
+    };
+    ESP_GOTO_ON_ERROR(media_csi_open_format(csi, wt_bsp_i2c_get_handle(sccb), &capture, NULL),
+                      cleanup, TAG, "Open CSI for H.264");
     for (size_t i = 0; i < sizeof(s_capture_buffers) / sizeof(s_capture_buffers[0]); ++i) {
         memset(s_capture[i] + CAPTURE_BYTES, 0x80, CAPTURE_STORAGE - CAPTURE_BYTES);
     }
