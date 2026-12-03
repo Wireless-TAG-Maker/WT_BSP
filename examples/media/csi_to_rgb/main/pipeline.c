@@ -13,6 +13,7 @@
 
 #include "esp_check.h"
 #include "esp_log.h"
+#include "linux/videodev2.h"
 
 /* ==================== [Defines] =========================================== */
 
@@ -23,33 +24,36 @@ _Static_assert(sizeof(media_color_rgb_t) == sizeof(wt_bsp_rgb_color_t), "RGB nod
 
 /* ==================== [Static Prototypes] ================================= */
 
-static esp_err_t next_frame(void *context, wt_pipeline_data_t *output, wt_pipeline_input_result_t *result);
-static esp_err_t release_frame(void *context, const wt_pipeline_data_t *input);
 static esp_err_t select_on_button(void *context, media_button_event_t event);
 static esp_err_t toggle_on_button(void *context, media_button_event_t event);
 
 /* ==================== [Static Variables] ================================== */
 
 static const char *TAG = "pipeline";
-static const media_color_config_t s_color_config = {
-    .width = CSI_RGB_FRAME_WIDTH,
-    .height = CSI_RGB_FRAME_HEIGHT,
-    .stride = CSI_RGB_FRAME_WIDTH * 2U,
-    .read_pixel = media_color_read_rgb565,
-};
 
 /* ==================== [Macros] ============================================ */
 
 /* ==================== [Global Functions] ================================== */
 
-esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_csi_t csi, wt_bsp_button_t button, media_rgb_node_t *rgb)
+esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_csi_t csi, const wt_bsp_csi_format_t *format,
+                           wt_bsp_button_t button, media_rgb_node_t *rgb)
 {
-    if (pipeline == NULL || csi == NULL || button == NULL || rgb == NULL) {
+    if (pipeline == NULL || csi == NULL || format == NULL || button == NULL || rgb == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
+    ESP_RETURN_ON_FALSE(format->pixel_format == V4L2_PIX_FMT_RGB565, ESP_ERR_NOT_SUPPORTED,
+                        TAG, "Expected RGB565 CSI output");
 
-    ESP_RETURN_ON_ERROR(media_color_init(&pipeline->color, &s_color_config), TAG, "Configure color node");
+    /* 驱动未报告行跨度时，按已校验的紧密 RGB565 布局计算。 */
+    const media_color_config_t color_config = {
+        .width = format->width, .height = format->height,
+        .stride = format->bytes_per_line != 0 ? format->bytes_per_line : (size_t)format->width * 2U,
+        .read_pixel = media_color_read_rgb565,
+    };
+    ESP_RETURN_ON_ERROR(media_color_init(&pipeline->color, &color_config), TAG, "Configure color node");
 
+    /* 每轮先轮询按键，查询 CSI 时立即返回以便继续处理按键。 */
+    pipeline->source = (media_csi_source_t){ .csi = csi, .timeout_ms = 0 };
     pipeline->button = button;
     pipeline->rgb = rgb;
     pipeline->color_processor = (wt_pipeline_processor_t){
@@ -69,11 +73,7 @@ esp_err_t pipeline_connect(pipeline_t *pipeline, wt_bsp_csi_t csi, wt_bsp_button
     };
 
     const wt_pipeline_config_t nodes = {
-        .source = {
-            .node.context = csi,
-            .next = next_frame,
-            .release = release_frame,
-        },
+        .source = media_csi_source_node(&pipeline->source),
         .processors = &pipeline->color_processor,
         .processor_count = 1,
         .sink = {
@@ -97,32 +97,6 @@ esp_err_t pipeline_step(pipeline_t *pipeline)
 }
 
 /* ==================== [Static Functions] ================================== */
-
-static esp_err_t next_frame(void *context, wt_pipeline_data_t *output, wt_pipeline_input_result_t *result)
-{
-    wt_bsp_csi_frame_t frame;
-
-    /* 零超时查询采集结果，让按键轮询不必等待新图像。 */
-    esp_err_t err = wt_bsp_csi_acquire_frame(context, &frame, 0);
-    if (err == ESP_ERR_TIMEOUT) {
-        *output = (wt_pipeline_data_t){0};
-        *result = WT_PIPELINE_INPUT_IDLE;
-        return ESP_OK;
-    }
-    if (err != ESP_OK) {
-        return err;
-    }
-
-    *output = (wt_pipeline_data_t){ .data = frame.data, .size = frame.size };
-    *result = WT_PIPELINE_INPUT_DATA;
-    return ESP_OK;
-}
-
-static esp_err_t release_frame(void *context, const wt_pipeline_data_t *input)
-{
-    (void)input;
-    return wt_bsp_csi_release_frame(context);
-}
 
 static esp_err_t select_on_button(void *context, media_button_event_t event)
 {

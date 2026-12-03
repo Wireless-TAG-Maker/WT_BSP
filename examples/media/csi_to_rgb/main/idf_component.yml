@@ -5,6 +5,9 @@ dependencies:
   media_color:
     path: ../../common_components/media_color
     require: private
+  media_csi:
+    path: ../../common_components/media_csi
+    require: private
   media_rgb:
     path: ../../common_components/media_rgb
     require: private

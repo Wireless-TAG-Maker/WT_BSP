@@ -71,20 +71,15 @@ void app_main(void)
     ESP_GOTO_ON_ERROR(media_rgb_init(&s_rgb, rgb, 0), cleanup, TAG, "Initialize RGB output");
     rgb_ready = true;
 
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_open(csi, wt_bsp_i2c_get_handle(i2c)), cleanup, TAG, "Open SC2336");
     /* ISP 直接输出 RGB565，取色节点可以从原帧按坐标读取像素。 */
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_set_pixel_format(csi, V4L2_PIX_FMT_RGB565),
-                      cleanup, TAG, "Set ISP output to RGB565");
-    wt_bsp_csi_format_t format;
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_get_format(csi, &format), cleanup, TAG, "Read CSI format");
-    /* 校验实际帧尺寸和行跨度，保证 DMA 缓冲和像素读取配置匹配。 */
-    ESP_GOTO_ON_FALSE(format.width == CSI_RGB_FRAME_WIDTH && format.height == CSI_RGB_FRAME_HEIGHT &&
-                      format.pixel_format == V4L2_PIX_FMT_RGB565 &&
-                      (format.bytes_per_line == 0 || format.bytes_per_line == CSI_RGB_FRAME_WIDTH * 2U),
-                      ESP_ERR_NOT_SUPPORTED, cleanup, TAG, "Expected packed %ux%u RGB565",
-                      CSI_RGB_FRAME_WIDTH, CSI_RGB_FRAME_HEIGHT);
-
-    ESP_GOTO_ON_ERROR(pipeline_connect(&s_pipeline, csi, button, &s_rgb), cleanup, TAG, "Connect nodes");
+    const wt_bsp_csi_format_t expected = {
+        .width = CSI_RGB_FRAME_WIDTH, .height = CSI_RGB_FRAME_HEIGHT,
+        .pixel_format = V4L2_PIX_FMT_RGB565, .bytes_per_line = CSI_RGB_FRAME_WIDTH * 2U,
+    };
+    wt_bsp_csi_format_t actual;
+    ESP_GOTO_ON_ERROR(media_csi_open_format(csi, wt_bsp_i2c_get_handle(i2c), &expected, &actual),
+                      cleanup, TAG, "Open RGB565 CSI capture");
+    ESP_GOTO_ON_ERROR(pipeline_connect(&s_pipeline, csi, &actual, button, &s_rgb), cleanup, TAG, "Connect nodes");
     ESP_GOTO_ON_ERROR(wt_bsp_csi_start(csi, s_capture_buffers, sizeof(s_capture_buffers) / sizeof(s_capture_buffers[0])),
                      cleanup, TAG, "Start CSI capture");
     ESP_GOTO_ON_ERROR(wt_pipeline_start(&s_pipeline.graph), cleanup, TAG, "Start pipeline");
