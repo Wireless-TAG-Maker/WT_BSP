@@ -3,34 +3,38 @@
 
 # MIPI CSI 摄像头本地取景示例
 
-本示例将 SC2336 摄像头的中央画面实时显示在 ST7102 竖屏上。摄像头以 552 × 368 RAW10、85 FPS 采集，ESP32-P4 通过 PPA 校正画面比例，向 480 × 640 的屏幕输出 RGB888。WT9932P4C61-TINY 实测每秒提交 **85.00 幅新画面**。 [示例源码](main/csi_to_dsi.c)
+本示例用 SC2336 和 ST7102 做本地取景。摄像头从 1920 × 1080 有效画面中取最大的中央 4:3 窗口，ESP32-P4 将画面等比缩放至 640 × 480，再顺时针旋转 90° 铺满 480 × 640 竖屏。在 WT9932P4C61-TINY 上，实测屏幕以 **59.99 FPS** 显示新的摄像头画面。 [示例源码](main/csi_to_dsi.c)
 
 ## 视频管线
 
-### 节点与数据流
-
-`app_main()` 连接 `media_csi`、`media_ppa` 和 `media_dsi`，启动 CSI 采集后，在当前任务中调用 `wt_pipeline_step()` 逐帧推进管线。 [管线组装](main/csi_to_dsi.c) · [示例组件清单](main/idf_component.yml)
+`app_main()` 依次连接 `media_csi`、`media_ppa` 和 `media_dsi`。启动采集后，每次调用 `wt_pipeline_step()` 处理一幅摄像头画面。 [管线组装](main/csi_to_dsi.c)
 
 ```mermaid
 flowchart TB
-    sensor["SC2336 摄像头"] -->|"MIPI CSI · 552 × 368 RAW10"| isp["ESP32-P4 CSI / ISP"]
-    isp -->|"DMA 写入 552 × 368 RGB888 采集缓冲"| source["Source · media_csi"]
-    source -->|"采集帧地址和字节数"| processor["Processor · media_ppa"]
-    processor -->|"480 × 640 RGB888 显示帧地址和字节数"| sink["Sink · media_dsi"]
-    sink -->|"DSI 扫描 · 约 120 Hz"| panel["ST7102 竖屏"]
+    sensor["SC2336 · 1440 × 1080 感光窗口"] -->|"纵向 2:1 采样 · 1440 × 540 RAW10"| isp["ESP32-P4 CSI / ISP"]
+    isp -->|"1440 × 540 YUV420"| source["Source · media_csi"]
+    source -->|"借出采集帧"| processor["Processor · media_ppa"]
+    processor -->|"等比缩放、顺时针旋转 · 480 × 640 RGB888"| sink["Sink · media_dsi"]
+    sink -->|"帧边界切换缓冲 · 约 60 Hz"| panel["ST7102 竖屏"]
 ```
 
-| 路径 | 数据与缓冲 |
+### 取景范围和方向
+
+以有效画面的左上角为 `(0, 0)`，取景范围是 **x = 240…1679、y = 0…1079**。左右各去掉 240 列，高度完整保留。SC2336 保留全部 1440 列采样，纵向按 2:1 采样，每帧通过 MIPI CSI 传输 1440 × 540 个 RAW10 样点。一个纵向采样间距对应两行感光像素。
+
+该窗口配合寄存器 `0x3215=0x31` 时，输出的 Bayer 排列为 **GRBG**，首行按绿、红交替，次行按蓝、绿交替。示例在启动 ISP 前声明这个顺序，供去马赛克和自动白平衡使用。原厂逐行模式的排列为 BGGR，各模式分别描述自己的首行相位。
+
+物理窗口两个方向的最终缩放比例均为 **4/9**。因此对传输帧需要横向缩至 4/9，纵向缩至 8/9。顺时针旋转后，镜头画面的上边对应竖屏的右边，圆形物体仍呈圆形。将屏幕逆时针转 90° 即可横向观看。
+
+### 数据与缓冲
+
+| 管线位置 | 一帧如何流转 |
 | --- | --- |
-| CSI → PPA | ISP 将 RAW10 转为 RGB888。CSI 从三块静态 PSRAM 采集缓冲中借出一帧，像素区共 609,408 字节。 |
-| PPA → DSI | PPA 从 DSI 借一块空闲缓冲，一次完成裁剪与缩放，直接写满 921,600 字节。两个节点传递同一块缓冲的地址。 |
-| DSI → 屏幕 | DSI 使用三块整屏缓冲。当前帧扫描期间，上一幅已提交的画面可以等待换页，PPA 可以同时绘制下一幅。 |
+| CSI → PPA | ISP 将 RAW10 转为紧密排列的 YUV420。一帧有效数据为 1,166,400 字节。CSI 使用三块静态 PSRAM 缓冲，管线处理完毕后归还借用帧。 |
+| PPA 处理节点 | P4 的 PPA 缩放系数步进为 1/16。节点先按完整的 2 × 2 色度组将输入映射成 1280 × 480。64 KiB 片内工作区保存采样表和两块 16 行条带，每块条带占 30 KiB。PPA 将条带横向减半、顺时针旋转，并转为 RGB888。CPU 准备下一条时，PPA 可以处理当前条带。 |
+| PPA → DSI | PPA 直接写入 DSI 借出的空闲缓冲。各条带拼成一幅 480 × 640 的画面，共 921,600 字节。三块显示缓冲在绘制、等待交接和扫描之间轮换。 |
 
-### 取景范围与帧的归还
-
-SC2336 在中央窗口中保留水平像素间距，垂直方向每两行采样一行。PPA 从坐标 `(1, 1)` 裁取 549 × 366 个样点，对应约 549 × 732 个感光像素的位置，覆盖 3:4 的中央竖向视场。水平按 14/16、垂直按 28/16 缩放，补偿两个方向的采样间距。缩放结果向下取整为 480 × 640，画面保持镜头方向和物体比例。
-
-PPA 写完整帧后，`media_dsi_consume()` 确认上一次换页已交接，再提交当前显示缓冲。本次管线处理完成后，`media_csi_release()` 将输入缓冲归还给 CSI。显示控制器继续从自己的缓冲扫描。 [CSI 源节点](../common_components/media_csi/csi.c) · [PPA 处理节点](../common_components/media_ppa/ppa.c) · [DSI 输出节点](../common_components/media_dsi/dsi.c)
+CSI 的 YUV420 使用乐鑫的打包方式，每两行共用色度样点。预处理时保留同组的亮度和色度，防止跳行或跳列造成偏色。ISP 输出和 PPA 转换均使用 BT.601 全范围，从暗部到高光沿用同一量程。 [CSI 源节点](../common_components/media_csi/csi.c) · [PPA 处理节点](../common_components/media_ppa/ppa.c) · [DSI 输出节点](../common_components/media_dsi/dsi.c)
 
 ## 如何使用本示例
 
@@ -42,6 +46,8 @@ PPA 写完整帧后，`media_dsi_consume()` 确认上一次换页已交接，再
 2. 将 SC2336 接到 **MIPI CSI** 摄像头接口，将 ST7102 接到 **MIPI DSI** 显示接口。摄像头排线按对应模组的接线图安装。 [摄像头接线说明](https://wiki.wireless-tag.com/docs/zh/WT9932P4C61-TINY/as_uvc_camera.html)
 3. 将电脑连接到开发板的 **FUSB**（USB Serial/JTAG），用于烧录和查看串口日志。BSP 启用 CSI 后先给摄像头上电，等待 100 ms，再启动共享 I²C 总线。 [板卡设备与上电顺序](../../../AGENTS.md#设备组合注册与句柄)
 
+J1 排线没有独立的背光 PWM 或屏幕复位引脚。BSP 通过 DSI 命令软复位 ST7102，并将亮度设定值发送给面板。本次实测的 P4C61-TINY 配套屏接受了亮度命令，拖动 GUI 滑条时整屏背光没有可见变化。 [DSI 接线与亮度控制](../../peripherals/dsi/README.md#板卡接线与亮度控制)
+
 ### 配置工程
 
 在已激活 ESP-IDF v6.1 的终端，从仓库根目录进入示例。运行选板命令，按提示输入实际板型的编号。 [构建与选板](../../../README.md#构建与选板)
@@ -51,7 +57,7 @@ cd examples/media/csi_to_dsi
 idf.py set-board
 ```
 
-示例默认启用 I²C、CSI、DSI、ISP 和 PSRAM。打开传感器时，原厂 720p50 配置允许 ISP 设置 894 行初始曝光。开始采集前，应用加载 720p60 的基础寄存器，再设置 552 × 368 的预览窗口、行长 1588 和帧长 600。取景期间保留自动曝光。 [示例默认配置](sdkconfig.defaults)
+示例默认启用 I²C、CSI、DSI、ISP 自动控制和 PSRAM。打开 CSI 时，探测入口调用原厂驱动识别 SC2336，加载 RAW10 720p60 基础表以设置 PLL 和 MIPI 链路，再设置本例的中央窗口、采样方式和曝光行时间。面板使用 ST7102 的 60 Hz 配置。 [示例默认配置](sdkconfig.defaults) · [预览配置](main/csi_to_dsi.c)
 
 ### 构建与烧录
 
@@ -64,44 +70,51 @@ idf.py -p PORT flash monitor
 
 ### 查看取景画面
 
-首帧提交后，背光亮到 50%，串口打印 `First frame presented`。将摄像头对准圆形物体或方格纸，观察屏幕中央的比例，移动物体可观察画面更新。串口约每 5 秒报告一次新画面数和平均帧率。
+首帧提交后，应用向 ST7102 发送 50% 的亮度设定值，串口打印 `First frame presented`。将摄像头对准圆形物体或方格纸，观察屏幕中央的比例，移动物体可观察画面更新。串口约每 5 秒报告一次新画面数和平均帧率。
 
-## 示例输出
+## 显示帧率
 
-以下是 WT9932P4C61-TINY 接 SC2336 和 ST7102 时的实板串口日志节选。
+ST7102 使用 160 MHz PLL 六分频，像素时钟约 26.67 MHz。含消隐的总时序为 562 × 791，理论扫描频率为 **59.987 Hz**。SC2336 的时序为 **60 FPS**。`Presented` 统计约 5 秒内管线成功提交的新画面数。单看面板扫描频率无法判断摄像头预览的更新速度。 [DSI 扫描与换帧测速](../../benchmark/dsi/README.md)
+
+### WT9932P4C61-TINY 实板记录
+
+P4C61-TINY 接 SC2336 与 ST7102，PSRAM 为 200 MHz。诊断固件在 DSI 的 DMA 帧结束中断记录刚扫描完的缓冲页，并核对提交序号和页面多处像素的 CRC。跳过启动窗口后，连续六个窗口共 **30.054 秒**，扫描 **1803 帧**，对应 **1803 幅不同的提交画面，实测 59.99 FPS**。相邻画面的采样 CRC 均有变化，提交顺序和三块缓冲的轮换顺序均正确。
+
+正式固件约在启动后 1.51 秒提交首帧，随后五个稳态窗口为 **59.99–60.00 FPS**，观察期间无固件错误、警告或重启。下列日志摘自实板。
 
 ```log
-I (1290) csi_to_dsi: WT9932P4C61-TINY: SC2336 85 FPS -> CSI 552x368 RGB888 -> PPA center 549x366 -> 480x640 RGB888 -> ST7102
-I (1310) csi_to_dsi: First frame presented
-I (6300) csi_to_dsi: Presented 425 frames, 84.83 FPS
-I (11310) csi_to_dsi: Presented 426 frames, 85.02 FPS
+I (1469) csi_to_dsi: WT9932P4C61-TINY: SC2336 center 1440x1080 at 60 FPS -> CSI 1440x540 YUV420 -> CW90 -> 480x640 RGB888
+I (1509) csi_to_dsi: First frame presented
+I (11489) csi_to_dsi: Presented 301 frames, 60.00 FPS
 ```
 
-### WT9932P4C61-TINY 实屏结果
+固定镜头后，对照原生 1920 × 1080 全幅画面，测得中央窗口覆盖 **全幅图像宽度的 74.8%**，与设计值 75% 吻合。再用 131 个匹配特征对齐该窗口的逐行参考帧和 1440 × 540 采样帧，还原到相同尺寸后，测得水平视场比例 **0.998**、垂直 **1.000**。该测量核对取景边界，纵向细节由实际传输的 540 个样点决定。
 
-取景运行约 60.13 秒，12 个采样窗口共提交 **5,111 幅新画面，平均 85.00 FPS**，各窗口为 84.83～85.02 FPS。期间固件无错误、警告或自行重启。
+### 曝光时间与传感器行数
 
-ST7102 使用 160 MHz PLL 三分频，像素时钟约 53.33 MHz。垂直前肩为 139 行，含消隐的总时序为 562 × 791，理论扫描频率约 **119.97 Hz**。面板可以重复扫描同一幅画面，`Presented` 只统计提交的新画面。相同时序下，DSI 性能示例用三块预填充缓冲实测每秒完成 **119.95 次整屏换帧**。 [DSI 实板测速](../../benchmark/dsi/README.md#wt9932p4c61-tiny-实屏结果)
+SC2336 的像素时钟为 81 MHz，每行 1800 个时钟，每帧 750 行。行时间约为 **22.222 µs**，一帧约 **16.667 ms**。驱动预留 6 行，单帧最大曝光为 **744 行，约 16.53 ms**。在 ISP 自动曝光启动前，示例向传感器驱动登记这套时序，使曝光行数和微秒按同一套参数换算。 [预览时序与寄存器](main/csi_to_dsi.c)
 
 ## 本地仿真
 
-使用本地 `esp-emu` v1.2.0。按所选板型准备合并固件、ROM 和虚拟 eFuse，将下列参数追加到仿真器启动命令中。`csi.ppm` 保存模拟摄像头的输出。 [ESP32-P4 仿真参数](../../../AGENTS.md#esp32-p4-仿真参数)
+使用本地 `esp-emu` v1.3.0。按所选板型准备合并固件、ROM 和虚拟 eFuse，将下列参数追加到仿真器启动命令中。`csi.ppm` 保存模拟摄像头的输出。 [ESP32-P4 仿真参数](../../../AGENTS.md#esp32-p4-仿真参数)
 
 ```text
---psram-size 32M --csi-sensor sc2336@0x30 --csi-fps 85 --csi-frame csi.ppm --cosim-tcp 127.0.0.1:5595
+--psram-size 32M --csi-sensor sc2336@0x30 --csi-fps 60 --csi-frame csi.ppm --cosim-tcp 127.0.0.1:5595
 ```
 
-在另一终端运行同版本的 DSI 查看器，查看屏幕图像 `preview.png`。 [DSI 查看器](https://github.com/espressif/esp-emulator/blob/v1.2.0/tools/cosim-tcp-dsi-view.py)
+在另一终端运行同版本的 DSI 查看器，查看屏幕图像 `preview.png`。 [DSI 查看器](https://github.com/espressif/esp-emulator/blob/v1.3.0/tools/cosim_tcp/devices/dsi_view.py)
 
 ```sh
-python3 /path/to/esp-emulator/tools/cosim-tcp-dsi-view.py 5595 --out preview.png
+python3 /path/to/esp-emulator/tools/cosim-tcp.py 5595 dsi-view --out preview.png
 ```
 
-三款 P4 均在本地仿真中输出 552 × 368 的 CSI 图像和 480 × 640 的屏幕图像。屏幕上的七处色条边界和灰阶起始行与裁剪、缩放后的参照图一致。各板均观察到至少五个连续的 5 秒窗口，固件串口无错误、警告或自行重启。
+WT9932P4-TINY、WT9932P4C61-TINY 和 WT9932P4X-TINY 均通过构建与仿真。各板连续观察十一个约 5 秒的窗口，后十个稳态窗口均为 60.00 FPS。三板的动态彩条均正确旋转，CSI 无仿真丢帧，固件串口无错误、警告或重启。另向每块虚拟板输入 60 帧明确指定为 GRBG 的 RAW10 八色条，验证从 ISP 去马赛克直到面板均正确区分红、蓝等八种颜色。
+
+仿真验收同时核对摄像头采集、PPA 输出和虚拟面板。向采集缓冲注入按物理像素绘制的标板后，360 × 360 方块显示为 **160 × 160**，直径 270 的圆显示为 **120 × 120**。四边和四角标记落在顺时针旋转后的对应位置。输入 11 档中性灰时，各通道与参考值相差最多 1 级，亮部的 235 和 247 两档仍能区分。
 
 ## 故障排查
 
-- **编译提示缺少外设或传感器配置。** 先核对文首支持表和所选板型，再对照示例默认配置检查工程的 `sdkconfig`，尤其是 SC2336 的两个 RAW10 基础模式、ISP 和 PSRAM。 [示例默认配置](sdkconfig.defaults)
+- **编译提示缺少外设或传感器配置。** 先核对文首支持表和所选板型。若已有工程保留了原有的 `sdkconfig`，在 `idf.py menuconfig` 中启用 SC2336，选择 MIPI RAW10 720p60 作为默认格式，选择动态链接探测，并关闭原厂的 SC2336 MIPI 自动探测项。该示例提供自己的探测入口。ISP 自动控制和 PSRAM 也须启用。 [示例默认配置](sdkconfig.defaults)
 - **无法烧录或看不到日志。** 确认 USB 数据线接在 FUSB，`PORT` 选中的是这块板的 USB Serial/JTAG 串口。
 - **摄像头探测失败或迟迟没有首帧。** 确认模组为 SC2336，断电检查 CSI 排线的方向和插接状态。可单独运行 CSI 性能测试，检查摄像头是否持续交帧。 [CSI 采集测速](../../benchmark/csi/README.md)
 - **串口已提示首帧，屏幕仍无画面。** 先断电，按本板型号重新核对屏幕排线类型、插接方向和模组型号，再运行彩条示例单独检查显示。 [DSI 彩条示例](../../peripherals/dsi/README.md)
