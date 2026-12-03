@@ -122,7 +122,7 @@ typedef struct {
     float pixel_clock_mhz;
 
     /**
-     * @brief DPI clock source. Zero selects the default 240 MHz PLL.
+     * @brief DPI clock source. Zero selects the default 160 MHz PLL.
      *
      * The 160 MHz and 240 MHz PLL sources are supported.
      */
@@ -130,7 +130,7 @@ typedef struct {
 
     /**
      * @brief Vertical front porch in scan lines, from 1 to 1023.
-     *        Zero selects the ST7102 module default of 145 lines.
+     *        Zero selects the ST7102 module default of 139 lines.
      */
     uint16_t vsync_front_porch;
 } wt_bsp_dsi_open_options_t;
@@ -189,7 +189,7 @@ esp_err_t wt_bsp_dsi_init(wt_bsp_dsi_t dsi, const wt_bsp_dsi_config_t *config);
 esp_err_t wt_bsp_dsi_get_config(wt_bsp_dsi_t dsi, wt_bsp_dsi_config_t *out_config);
 
 /**
- * @brief Open the DSI link and panel with the controlled backlight off.
+ * @brief Open the DSI link and ST7102 at 59.99 Hz with one frame buffer and the controlled backlight off.
  *
  * Configure PSRAM with heap allocation enabled for the SDK-owned frame buffer.
  * Connect and power the panel before calling. The ST7102 driver reads the
@@ -336,12 +336,27 @@ esp_err_t wt_bsp_dsi_deinit(wt_bsp_dsi_t dsi);
 /* ==================== [Macros] ============================================ */
 
 /**
- * @brief Initialize display options for the 480 x 640 RGB888 ST7102 at 119.97 Hz.
+ * @brief Initialize display options for the 480 x 640 RGB888 ST7102 at 59.99 Hz.
+ *        This preset follows the module vendor's recommended 60 Hz scan rate.
+ *        The 160 MHz PLL divided by six supplies 562 pixel clocks on each of 791 scan lines.
+ * @param[in] buffer_count Number of panel-owned frame buffers, from 1 to 3.
+ * @return Initializer for a wt_bsp_dsi_open_options_t value.
+ */
+#define WT_BSP_DSI_ST7102_60HZ_OPTIONS(buffer_count) {      \
+    .num_frame_buffers = (buffer_count),                     \
+    .pixel_clock_mhz = 160.0f / 6.0f,                        \
+    .pixel_clock_source = MIPI_DSI_DPI_CLK_SRC_PLL_F160M,    \
+    .vsync_front_porch = 139,                                \
+}
+
+/**
+ * @brief Initialize ST7102 options for full-screen swap and official GUI benchmarks at 119.97 Hz.
+ *        This stress timing exceeds the module vendor's recommended 60 Hz scan rate.
  *        The 160 MHz PLL divided by three supplies 562 pixel clocks on each of 791 scan lines.
  * @param[in] buffer_count Number of panel-owned frame buffers, from 1 to 3.
  * @return Initializer for a wt_bsp_dsi_open_options_t value.
  */
-#define WT_BSP_DSI_ST7102_120HZ_OPTIONS(buffer_count) {      \
+#define WT_BSP_DSI_ST7102_120HZ_OPTIONS(buffer_count) {     \
     .num_frame_buffers = (buffer_count),                     \
     .pixel_clock_mhz = 160.0f / 3.0f,                        \
     .pixel_clock_source = MIPI_DSI_DPI_CLK_SRC_PLL_F160M,    \

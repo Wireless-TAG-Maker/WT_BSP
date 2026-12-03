@@ -34,8 +34,6 @@
 #define ST7102_BACKLIGHT_ON (1U << 2)
 #define WT_BSP_DSI_DATA_LANES 2
 #define WT_BSP_DSI_LANE_BIT_RATE_MBPS 1000
-#define WT_BSP_DSI_DEFAULT_PIXEL_CLOCK_MHZ 24.0f
-#define WT_BSP_DSI_ST7102_DEFAULT_VFP_LINES 145U
 #define WT_BSP_DSI_MAX_VFP_LINES 1023U  /* 10-bit DSI host VID_VFP_LINES register. */
 #define WT_BSP_DSI_MAX_PIXEL_CLOCK_DIVIDER 256
 #define WT_BSP_DSI_MAX_FRAME_BUFFERS 3
@@ -55,6 +53,8 @@ static esp_err_t deinit_backlight(wt_bsp_dsi_t dsi);
 /* ==================== [Static Variables] ================================== */
 
 static const char *TAG = "wt_bsp_dsi";
+
+static const wt_bsp_dsi_open_options_t s_st7102_defaults = WT_BSP_DSI_ST7102_60HZ_OPTIONS(1);
 
 static const wt_bsp_dsi_info_t s_st7102_info = {
     .width = 480,
@@ -179,16 +179,16 @@ esp_err_t wt_bsp_dsi_open_with_options(wt_bsp_dsi_t dsi, const wt_bsp_dsi_open_o
 
     wt_bsp_dsi_open_options_t settings = options != NULL ? *options : (wt_bsp_dsi_open_options_t){0};
     if (settings.num_frame_buffers == 0) {
-        settings.num_frame_buffers = 1;
+        settings.num_frame_buffers = s_st7102_defaults.num_frame_buffers;
     }
     if (settings.pixel_clock_mhz == 0.0f) {
-        settings.pixel_clock_mhz = WT_BSP_DSI_DEFAULT_PIXEL_CLOCK_MHZ;
+        settings.pixel_clock_mhz = s_st7102_defaults.pixel_clock_mhz;
     }
     if (settings.pixel_clock_source == 0) {
-        settings.pixel_clock_source = MIPI_DSI_DPI_CLK_SRC_DEFAULT;
+        settings.pixel_clock_source = s_st7102_defaults.pixel_clock_source;
     }
     if (settings.vsync_front_porch == 0) {
-        settings.vsync_front_porch = WT_BSP_DSI_ST7102_DEFAULT_VFP_LINES;
+        settings.vsync_front_porch = s_st7102_defaults.vsync_front_porch;
     }
 
     float source_clock_mhz;
