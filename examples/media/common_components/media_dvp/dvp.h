@@ -30,7 +30,40 @@ extern "C" {
 
 /* ==================== [Typedefs] ========================================== */
 
+/**
+ * @brief 调用方持有的 DVP 源节点配置，有效期覆盖管线运行和借出帧的归还。
+ */
+typedef struct {
+    /**
+     * @brief 从 BSP 借用的 DVP 句柄，管线取帧前须已启动采集。
+     */
+    wt_bsp_dvp_t dvp;
+    /**
+     * @brief 单次取帧等待的毫秒数，范围为 0 至 INT32_MAX，0 表示立即查询。
+     */
+    uint32_t timeout_ms;
+} media_dvp_source_t;
+
 /* ==================== [Global Prototypes] ================================= */
+
+/**
+ * @brief 按传感器模式打开 DVP，核对指定的像素 FourCC 和可选的帧尺寸、帧率。
+ * @param[in,out] dvp 借用的已初始化 BSP DVP 句柄。
+ * @param[in] bus 借用的 SCCB 主总线句柄，须保持有效直至 DVP 关闭。
+ * @param[in] sensor 选择输出布局的静态传感器模式，须保持有效直至 DVP 关闭。
+ * @param[in] expected 预期格式，仅在调用期间借用。pixel_format 须非零；
+ *            width、height、fps 分别可设为 0，以接受模式实报的对应值。
+ * @param[out] actual 成功时写入驱动报告的格式副本，归调用方所有，可传 NULL。
+ * @retval ESP_OK DVP 已打开，输出符合预期，尚未启动采集。
+ * @retval ESP_ERR_INVALID_ARG 必需指针为空，或预期 FourCC 为零。
+ * @retval ESP_ERR_NOT_SUPPORTED 模式、接线不受支持或实报格式与预期不符。
+ * @return DVP 驱动返回的其他错误。
+ * @note 打开、启动和关闭 DVP 须在同一 CPU 上执行。打开后格式查询或核对失败时，
+ *       调用方仍须关闭 DVP 后再重试或释放总线。
+ */
+esp_err_t media_dvp_open_format(wt_bsp_dvp_t dvp, i2c_master_bus_handle_t bus,
+                                const wt_bsp_dvp_sensor_t *sensor, const wt_bsp_dvp_format_t *expected,
+                                wt_bsp_dvp_format_t *actual);
 
 /**
  * @brief 按指定传感器模式打开 DVP，并校验紧密排列的 UYVY 输出。
@@ -50,7 +83,14 @@ esp_err_t media_dvp_open(wt_bsp_dvp_t dvp, i2c_master_bus_handle_t bus,
                          const wt_bsp_dvp_sensor_t *sensor, uint32_t width, uint32_t height, uint32_t fps);
 
 /**
- * @brief 借出下一帧 DVP 图像，作为管线源节点的输出视图。
+ * @brief 创建按指定等待时间借出 DVP 帧的源节点，超时向管线报告空闲。
+ * @param[in,out] source 调用方持有的配置，须保持有效直至管线停止并归还全部帧。
+ * @return 借用 source 的管线源描述符。source 为空时返回全零描述符。
+ */
+wt_pipeline_source_t media_dvp_source_node(media_dvp_source_t *source);
+
+/**
+ * @brief 最多等待 MEDIA_DVP_CAPTURE_TIMEOUT_MS 毫秒，借出下一帧 DVP 图像。
  * @param[in,out] context 借用的 wt_bsp_dvp_t 句柄，采集已启动且没有尚未归还的帧。
  * @param[out] output 只读帧视图，有效至 media_dvp_release() 成功。超时则返回空视图。
  * @param[out] result 取得帧时为 WT_PIPELINE_INPUT_DATA，超时时为 WT_PIPELINE_INPUT_IDLE。
