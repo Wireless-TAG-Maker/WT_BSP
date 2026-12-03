@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "linux/videodev2.h"
+#include "csi.h"
 #include "esp_video_isp_pipeline.h"
 #include "esp_attr.h"
 #include "esp_check.h"
@@ -153,15 +154,13 @@ void app_main(void)
     ESP_GOTO_ON_ERROR(wt_bsp_sdmmc_get_bus_info(sdmmc, &bus), cleanup, TAG, "Read SD bus information");
     ESP_LOGI(TAG, "SD bus: %u-bit, %d kHz", bus.width, bus.freq_khz);
 
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_open(csi, wt_bsp_i2c_get_handle(i2c)), cleanup, TAG, "Open SC2336");
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_set_pixel_format(csi, V4L2_PIX_FMT_YUV420), cleanup, TAG, "Set YUV420");
-    wt_bsp_csi_format_t format;
-    ESP_GOTO_ON_ERROR(wt_bsp_csi_get_format(csi, &format), cleanup, TAG, "Read CSI format");
     /* P4 ISP 的 YUV420 交替输出 UYY 和 VYY 行，正好作为硬件编码器输入。 */
-    ESP_GOTO_ON_FALSE(format.width == FRAME_WIDTH && format.height == FRAME_HEIGHT &&
-                      format.pixel_format == V4L2_PIX_FMT_YUV420 &&
-                      (format.bytes_per_line == 0 || format.bytes_per_line == FRAME_WIDTH * 3U / 2U),
-                      ESP_ERR_NOT_SUPPORTED, cleanup, TAG, "Expected packed 1920x1080 CSI YUV420");
+    const wt_bsp_csi_format_t capture = {
+        .width = FRAME_WIDTH, .height = FRAME_HEIGHT,
+        .pixel_format = V4L2_PIX_FMT_YUV420, .bytes_per_line = FRAME_WIDTH * 3U / 2U,
+    };
+    ESP_GOTO_ON_ERROR(media_csi_open_format(csi, wt_bsp_i2c_get_handle(i2c), &capture, NULL),
+                      cleanup, TAG, "Open CSI for H.264");
     ESP_GOTO_ON_ERROR(media_h264_encoder_open(&s_encoder), cleanup, TAG, "Open H.264 encoder");
     ESP_GOTO_ON_ERROR(open_recording(temporary, completed), cleanup, TAG, "Prepare H.264 recording");
     ESP_GOTO_ON_ERROR(pipeline_connect(&s_pipeline, csi, &s_encoder, &s_output),
