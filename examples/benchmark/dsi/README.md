@@ -3,7 +3,7 @@
 
 # MIPI DSI 刷屏性能测试
 
-本示例测量 ST7102 屏幕的扫描帧率和整屏换帧速度。应用通过 `WT_BSP_DEVICE_DSI` 打开面板，由 ESP-IDF 在 PSRAM 中分配三块全屏帧缓冲。预先按 B、G、R 字节顺序填好整屏红、绿、蓝像素，再按帧完成事件循环切换。背光保持 50%，连续刷屏 5 秒后打印分辨率和帧率，最后显示静态竖直彩条。 [示例源码](main/dsi_benchmark.c) · [DSI 外设示例](../../peripherals/dsi/README.md)
+本示例测量 ST7102 屏幕的扫描帧率和整屏换帧速度。应用通过 `WT_BSP_DEVICE_DSI` 打开面板，由 ESP-IDF 在 PSRAM 中分配三块全屏帧缓冲。预先按 B、G、R 字节顺序填好整屏红、绿、蓝像素，再按帧完成事件循环切换。示例向面板发送 50% 的亮度设定值，连续刷屏 5 秒后打印分辨率和帧率，最后显示静态竖直彩条。 [示例源码](main/dsi_benchmark.c) · [DSI 外设示例](../../peripherals/dsi/README.md)
 
 ## 如何使用本示例
 
@@ -13,7 +13,7 @@
 
 准备上表中的任一板卡、与该板接口配套的 480 × 640 ST7102 MIPI DSI 屏幕模组，以及一根 USB 数据线。断电后确认排线方向，将模组接到板卡的 MIPI DSI 接口并按模组要求供电。烧录和查看串口日志使用板卡的 FUSB USB Serial/JTAG 接口。
 
-三款板卡都使用芯片的专用 DSI 数据通道。背光控制为 GPIO26，高电平有效。面板复位为 GPIO27，低电平有效。GPIO26 接模组的背光控制输入，屏幕和背光由模组供电电路供电。
+J1 排线没有独立的背光 PWM 或屏幕复位引脚。BSP 通过 DSI 命令软复位 ST7102，并将亮度设定值发送给面板。本次实测的 P4C61-TINY 配套屏接受了亮度命令，拖动 GUI 滑条时整屏背光没有可见变化。 [DSI 接线与亮度控制](../../peripherals/dsi/README.md#板卡接线与亮度控制)
 
 ### 配置工程
 
@@ -26,7 +26,7 @@ idf.py set-board
 
 ### 固定显示参数
 
-示例使用 BSP 提供的 ST7102 120 Hz 时序，选板后可直接构建。
+配套 ST7102 的厂商推荐扫描率为 **60 Hz**。本示例使用 `WT_BSP_DSI_ST7102_120HZ_OPTIONS(3)`，以约 **120 Hz** 对三缓冲整屏换帧做压力测试。GUI 的官方 benchmark 模式也使用 120 Hz 测量渲染性能。BSP 默认打开面板时使用 60 Hz，彩条、画板和常规 GUI 界面使用这一时序。
 
 | 项目 | 配置 |
 | --- | --- |
@@ -59,12 +59,22 @@ idf.py -p PORT flash monitor
 
 帧率为事件总数除以实际计时秒数。按含消隐的总时序计算，理论扫描频率为 `160,000,000 ÷ (3 × 562 × 791) ≈ 119.974 Hz`。 [ESP-IDF 帧完成和 VSYNC 接口](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32p4/migration-guides/release-6.x/6.1/peripherals.html#lcd)
 
-### WT9932P4C61-TINY 实屏结果
+### WT9932P4C61-TINY 120 Hz 实屏结果
 
-WT9932P4C61-TINY 接配套 ST7102，PSRAM 工作在 200 MHz。实测 5.002 秒内收到 600 次 VSYNC，完成 600 次整屏换帧，平均 **119.95 FPS**。每帧 921,600 字节，相当于每秒扫描约 110.5 MB 有效像素数据。这里测量的是三块纯色缓冲预先填好之后的换帧速度。
+2026 年 12 月 3 日，WT9932P4C61-TINY 接配套 ST7102，PSRAM 工作在 200 MHz。5.002 秒内收到 600 次 VSYNC，平均扫描率为 **119.94 Hz**。三块预填充的纯色帧缓冲完成 600 次整屏切换，平均 **119.94 FPS**。
 
 ```log
-I (6595) dsi: 480 x 640 RGB888 in 5.002 s, scan 119.95 FPS (600 frames, VSYNC), completed swaps 119.95 FPS (600 frames)
+I (6564) dsi: 480 x 640 RGB888 in 5.002 s, scan 119.94 FPS (600 frames, VSYNC), completed swaps 119.94 FPS (600 frames)
+```
+
+### 60 Hz 常规时序对照
+
+在同一测速程序中改用 `WT_BSP_DSI_ST7102_60HZ_OPTIONS(3)`，像素时钟为 160 MHz PLL 六分频（约 26.67 MHz），总时序仍为 562 × 791，理论扫描率为 59.987 Hz。
+
+WT9932P4C61-TINY 接配套 ST7102，PSRAM 工作在 200 MHz。5.005 秒内收到 300 次 VSYNC，平均扫描率为 **59.94 Hz**。三块预填充的纯色帧缓冲完成 299 次整屏切换，平均 **59.74 FPS**。以每帧 921,600 字节计算，扫描有效像素的数据量约为 55.2 MB/s。
+
+```log
+I (6584) dsi: 480 x 640 RGB888 in 5.005 s, scan 59.94 FPS (300 frames, VSYNC), completed swaps 59.74 FPS (299 frames)
 ```
 
 ## 本地仿真
@@ -74,6 +84,14 @@ I (6595) dsi: 480 x 640 RGB888 in 5.002 s, scan 119.95 FPS (600 frames, VSYNC), 
 ```sh
 python3 /path/to/esp-emulator/tools/cosim-tcp-dsi-view.py 5595 --out dsi.png
 ```
+
+三个采用 120 Hz 时序的 ESP-IDF v6.1 固件均完成 5 秒刷屏并显示六色彩条。下表为 `esp-emu` v1.2.0 的事件计数结果。
+
+| 仿真板卡 | 扫描事件 | 扫描 FPS | 完成换帧 FPS |
+| --- | --- | ---: | ---: |
+| WT9932P4-TINY | DMA 帧完成估算 | 120.12 | 119.72 |
+| WT9932P4C61-TINY | VSYNC | 120.10 | 119.70 |
+| WT9932P4X-TINY | VSYNC | 120.10 | 119.70 |
 
 ## 故障排查
 
