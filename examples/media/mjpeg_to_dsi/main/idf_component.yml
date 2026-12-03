@@ -1,0 +1,7 @@
+dependencies:
+  media_dsi:
+    path: ../../common_components/media_dsi
+    require: private
+  media_jpeg_decoder:
+    path: ../../common_components/media_jpeg_decoder
+    require: private
