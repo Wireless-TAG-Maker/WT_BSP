@@ -32,6 +32,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_video_isp_pipeline.h"
 #include "linux/videodev2.h"
 #include "ppa.h"
 #include "sc2336.h"
@@ -50,6 +51,7 @@
 #define CAPTURE_BUFFER_SIZE   ((CAPTURE_STRIDE * CAPTURE_HEIGHT + DMA_ALIGNMENT - 1U) & ~(DMA_ALIGNMENT - 1U))
 #define PPA_SCRATCH_BYTES     (64U * 1024U)
 #define BACKLIGHT_PERCENT     50
+#define PREVIEW_AE_TARGET_OFFSET (-36.0f)
 #define REPORT_INTERVAL_US    5000000
 
 /* ==================== [Typedefs] ========================================== */
@@ -167,6 +169,9 @@ void app_main(void)
     ESP_GOTO_ON_ERROR(wt_pipeline_init(&s_pipeline, &preview), cleanup, TAG, "Connect CSI to DSI");
     ESP_GOTO_ON_ERROR(wt_bsp_csi_start(csi, s_capture_buffers, sizeof(s_capture_buffers) / sizeof(s_capture_buffers[0])),
                       cleanup, TAG, "Start CSI");
+    /* 开流后 ISP 测光才可用。降低目标亮度以保留白板等亮面的细节，曝光和增益仍随光线调整。 */
+    ESP_GOTO_ON_ERROR(esp_video_isp_pipeline_set_agc_meter_target_offset(PREVIEW_AE_TARGET_OFFSET),
+                      cleanup, TAG, "Set preview auto-exposure target");
     ESP_GOTO_ON_ERROR(wt_pipeline_start(&s_pipeline), cleanup, TAG, "Start preview pipeline");
     ESP_LOGI(TAG, "%s: SC2336 center 1440x1080 at %u FPS -> CSI %ux%u YUV420 -> CW90 -> %ux%u RGB888",
              wt_bsp_board_get_name(wt_bsp_get_board()), CAPTURE_FPS, CAPTURE_WIDTH, CAPTURE_HEIGHT,
