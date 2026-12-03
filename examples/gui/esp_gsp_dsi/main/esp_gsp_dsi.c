@@ -17,6 +17,7 @@
 #endif
 
 #include "bundle_gsp.h"
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_gsp_esp_lcd.h"
@@ -33,13 +34,16 @@
 #define INITIAL_BRIGHTNESS_PERCENT 50U
 #define TOUCH_PROBE_ATTEMPTS       21U
 #define TOUCH_PROBE_INTERVAL_MS    50U
+#define TOUCH_STABLE_MS            20U
+#define TOUCH_PROBE_TIMEOUT_MS     200U
+#define TOUCH_MAX_BUS_CLEARS       3U
 
 /* ==================== [Typedefs] ========================================== */
 
 /* ==================== [Static Prototypes] ================================= */
 
 static void on_ui_event(esp_gsp_handle_t ui, const esp_gsp_event_t *event, void *context);
-static esp_err_t wait_for_touch(wt_bsp_touch_t touch, i2c_master_bus_handle_t bus);
+static esp_err_t open_touch_when_ready(wt_bsp_touch_t touch, wt_bsp_i2c_t i2c);
 
 /* ==================== [Static Variables] ================================== */
 
@@ -60,11 +64,9 @@ void app_main(void)
     ESP_GOTO_ON_FALSE(dsi && touch && i2c, ESP_ERR_NOT_FOUND, cleanup, TAG, "Get DSI, touch and I2C");
 
     /* GSP 的 AUTO 模式在 DSI 上轮换三块面板自有缓冲；场景与物理面板采用相同的 RGB888。 */
-    const wt_bsp_dsi_open_options_t options = WT_BSP_DSI_ST7102_120HZ_OPTIONS(3);
+    const wt_bsp_dsi_open_options_t options = WT_BSP_DSI_ST7102_60HZ_OPTIONS(3);
     ESP_GOTO_ON_ERROR(wt_bsp_dsi_open_with_options(dsi, &options), cleanup, TAG, "Open display");
-    i2c_master_bus_handle_t bus = wt_bsp_i2c_get_handle(i2c);
-    ESP_GOTO_ON_ERROR(wait_for_touch(touch, bus), cleanup, TAG, "Wait for touch");
-    ESP_GOTO_ON_ERROR(wt_bsp_touch_open(touch, bus), cleanup, TAG, "Open touch");
+    ESP_GOTO_ON_ERROR(open_touch_when_ready(touch, i2c), cleanup, TAG, "Open touch");
     const esp_gsp_config_t app = gsp_bundle_config();
     esp_gsp_esp_lcd_config_t lcd = ESP_GSP_ESP_LCD_CONFIG_INIT();
     lcd.display.hw.panel = wt_bsp_dsi_get_panel(dsi);
@@ -90,20 +92,47 @@ cleanup:
 
 /* ==================== [Static Functions] ================================== */
 
-static esp_err_t wait_for_touch(wt_bsp_touch_t touch, i2c_master_bus_handle_t bus)
+static esp_err_t open_touch_when_ready(wt_bsp_touch_t touch, wt_bsp_i2c_t i2c)
 {
+    wt_bsp_i2c_config_t wire;
     wt_bsp_touch_config_t config;
+    ESP_RETURN_ON_ERROR(wt_bsp_i2c_get_config(i2c, &wire), TAG, "Read I2C wiring");
     ESP_RETURN_ON_ERROR(wt_bsp_touch_get_config(touch, &config), TAG, "Read touch configuration");
-    /* 上电期间面板可能暂不应答地址。只重复无副作用的探测，驱动和 I²C 设备只打开一次。 */
-    unsigned attempt = 1;
-    esp_err_t err = i2c_master_probe(bus, config.i2c_address, TOUCH_PROBE_INTERVAL_MS);
-    while (err == ESP_ERR_NOT_FOUND && attempt < TOUCH_PROBE_ATTEMPTS) {
-        vTaskDelay(pdMS_TO_TICKS(TOUCH_PROBE_INTERVAL_MS));
-        ++attempt;
-        err = i2c_master_probe(bus, config.i2c_address, TOUCH_PROBE_INTERVAL_MS);
-    }
-    if (err == ESP_OK && attempt > 1) {
-        ESP_LOGI(TAG, "Touch acknowledged on probe %u", attempt);
+    i2c_master_bus_handle_t bus = wt_bsp_i2c_get_handle(i2c);
+    esp_err_t err = ESP_ERR_TIMEOUT;
+    unsigned clears = 0;
+
+    for (unsigned attempt = 0; attempt < TOUCH_PROBE_ATTEMPTS; ++attempt) {
+        if (attempt) {
+            vTaskDelay(pdMS_TO_TICKS(TOUCH_PROBE_INTERVAL_MS));
+        }
+        /* 复位可能打断上次传输。SCL 被外设拉低时先等待。仅 SDA 卡低时发送总线清除脉冲。 */
+        if (gpio_get_level(wire.scl_gpio) && !gpio_get_level(wire.sda_gpio) && clears < TOUCH_MAX_BUS_CLEARS) {
+            ESP_RETURN_ON_ERROR(i2c_master_bus_reset(bus), TAG, "Clear I2C bus");
+            ++clears;
+        }
+        if (!gpio_get_level(wire.scl_gpio) || !gpio_get_level(wire.sda_gpio)) {
+            err = ESP_ERR_TIMEOUT;
+            continue;
+        }
+        err = i2c_master_probe(bus, config.i2c_address, TOUCH_PROBE_TIMEOUT_MS);
+        if (err == ESP_ERR_NOT_FOUND) {
+            continue;
+        }
+        ESP_RETURN_ON_ERROR(err, TAG, "Probe touch address");
+        /* 两次应答间隔 20 ms，确保控制器已稳定，再由 BSP 打开设备并读取版本。 */
+        vTaskDelay(pdMS_TO_TICKS(TOUCH_STABLE_MS));
+        if (!gpio_get_level(wire.scl_gpio) || !gpio_get_level(wire.sda_gpio)) {
+            err = ESP_ERR_TIMEOUT;
+            continue;
+        }
+        err = wt_bsp_touch_open(touch, bus);
+        if (err == ESP_OK && (clears || attempt)) {
+            ESP_LOGI(TAG, "Touch ready on attempt %u, bus clears %u", attempt + 1, clears);
+        }
+        if (err != ESP_ERR_NOT_FOUND) {
+            return err;
+        }
     }
     return err;
 }
