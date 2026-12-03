@@ -77,7 +77,7 @@ typedef struct {
     int phy_ldo_voltage_mv;
 
     /**
-     * @brief Backlight PWM output GPIO, or -1 for an externally controlled backlight.
+     * @brief Backlight PWM output GPIO, or -1 to use the ST7102 DSI brightness commands.
      */
     int backlight_gpio;
 
@@ -305,15 +305,18 @@ esp_err_t wt_bsp_dsi_set_display_enabled(wt_bsp_dsi_t dsi, bool enabled);
 esp_lcd_panel_handle_t wt_bsp_dsi_get_panel(wt_bsp_dsi_t dsi);
 
 /**
- * @brief Set the backlight PWM duty as a percentage.
+ * @brief Set the requested display brightness as a percentage.
+ *
+ * A configured backlight GPIO uses LEDC PWM. Without that GPIO, the ST7102
+ * receives the control and brightness values over DSI. The optical response
+ * depends on how the display module connects its backlight driver.
  *
  * @param[in,out] dsi Opened DSI display handle.
- * @param[in] percent Brightness from 0 (off) to 100 (full duty).
- * @retval ESP_OK The duty was updated.
+ * @param[in] percent Brightness from 0 (off) to 100 (maximum).
+ * @retval ESP_OK The PWM duty was updated or the DSI commands were submitted.
  * @retval ESP_ERR_INVALID_ARG The handle is NULL or the percentage is out of range.
  * @retval ESP_ERR_INVALID_STATE The display is closed or unavailable.
- * @retval ESP_ERR_NOT_SUPPORTED The backlight is externally controlled.
- * @return Other errors are propagated from the LEDC driver.
+ * @return Other errors are propagated from the LEDC or panel IO driver.
  */
 esp_err_t wt_bsp_dsi_set_brightness(wt_bsp_dsi_t dsi, unsigned int percent);
 

@@ -13,7 +13,11 @@
 
 准备上表中的任一板卡、与该板接口配套的 480 × 640 ST7102 MIPI DSI 屏幕模组，以及一根 USB 数据线。断电后确认排线方向，将模组接到板卡的 MIPI DSI 接口并按模组要求供电。烧录和查看串口日志使用板卡的 FUSB USB Serial/JTAG 接口。
 
-三款板卡都使用芯片的专用 DSI 数据通道。背光控制为 GPIO26，高电平有效。面板复位为 GPIO27，低电平有效。GPIO26 接模组的背光控制输入，屏幕和背光由模组供电电路供电。
+### 板卡接线与亮度控制
+
+J1 是 15 针树莓派 MIPI DSI 接口，排线没有独立背光 PWM 和屏幕复位信号。GPIO26、GPIO27 引到开发板扩展排针。BSP 通过 DSI 命令软复位 ST7102，并使用面板的显示控制命令 `0x53` 和亮度命令 `0x51` 设置亮度。 [P4 / P4X 接口定义](https://res.8ms.xyz/wiki_assets/WT9932P4-TINY/WT9932P4-TINY_UserGuide_V2.1.pdf#page=12) · [P4C61 原理图](https://res.8ms.xyz/wiki_assets/WT9932P4C61-TINY/WT9932P4C61-TINY_SCH_V1.0.pdf)
+
+ST7102 用 `0x53` 使能亮度控制，用 `0x51` 接收一个字节的亮度值。50% 对应 `0x80`，100% 对应 `0xFF`。设为 0% 时，BSP 还清除 `0x53` 的背光使能位。实际明暗取决于模组是否将 ST7102 的 `LEDPWM` 输出接到背光驱动。在本次测试的 P4C61-TINY 配套屏上，10% 和 100% 的寄存器读回值分别为 `0x1A` 和 `0xFF`。滑条和数字随触摸更新，整屏背光目视没有明显变化。 [ST7102 规格书，第 149～152 页](https://raw.githubusercontent.com/MJC626/tft-3.95-480x480-rgb-st7102/main/versions/YDP395B005-V4/docs/ST7102_Datasheet_V0.22.pdf#page=149) · [LVGL 9 亮度滑条](../../gui/lvgl9_dsi/README.md)
 
 ### 配置工程
 

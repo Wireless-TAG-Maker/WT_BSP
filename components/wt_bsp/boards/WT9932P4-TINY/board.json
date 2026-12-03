@@ -42,11 +42,11 @@
       "driver": "dsi",
       "config": {
         "panel": "st7102_480x640",
-        "reset_gpio": 27,
+        "reset_gpio": -1,
         "reset_active_high": false,
         "phy_ldo_channel": 3,
         "phy_ldo_voltage_mv": 2500,
-        "backlight_gpio": 26,
+        "backlight_gpio": -1,
         "backlight_active_high": true,
         "backlight_ledc_channel": 1,
         "backlight_ledc_timer": 1,

@@ -15,6 +15,7 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_check.h"
+#include "esp_lcd_panel_commands.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_st7102.h"
@@ -28,6 +29,9 @@
 #define WT_BSP_DSI_RESET_ASSERT_MS 10
 #define WT_BSP_DSI_RESET_RECOVERY_MS 120
 #define WT_BSP_DSI_BACKLIGHT_DUTY_RES LEDC_TIMER_10_BIT
+#define ST7102_CMD_WRCTRLD 0x53
+#define ST7102_BRIGHTNESS_CONTROL (1U << 5)
+#define ST7102_BACKLIGHT_ON (1U << 2)
 #define WT_BSP_DSI_DATA_LANES 2
 #define WT_BSP_DSI_LANE_BIT_RATE_MBPS 1000
 #define WT_BSP_DSI_DEFAULT_PIXEL_CLOCK_MHZ 24.0f
@@ -45,6 +49,7 @@ static esp_err_t init_display(wt_bsp_dsi_t dsi, const wt_bsp_dsi_open_options_t 
 static esp_err_t reset_display(wt_bsp_dsi_t dsi);
 static esp_err_t create_st7102_panel(wt_bsp_dsi_t dsi, const wt_bsp_dsi_open_options_t *options);
 static esp_err_t init_backlight(wt_bsp_dsi_t dsi);
+static esp_err_t set_st7102_brightness(wt_bsp_dsi_t dsi, unsigned int percent);
 static esp_err_t deinit_backlight(wt_bsp_dsi_t dsi);
 
 /* ==================== [Static Variables] ================================== */
@@ -283,8 +288,8 @@ esp_err_t wt_bsp_dsi_set_brightness(wt_bsp_dsi_t dsi, unsigned int percent)
     if (!dsi->opened) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (!dsi->backlight_channel_configured) {
-        return ESP_ERR_NOT_SUPPORTED;
+    if (dsi->config.backlight_gpio == -1) {
+        return set_st7102_brightness(dsi, percent);
     }
 
     // A 10-bit timer permits full duty on pre-v3 ESP32-P4 revisions.
@@ -298,6 +303,11 @@ esp_err_t wt_bsp_dsi_close(wt_bsp_dsi_t dsi)
 {
     if (dsi == NULL) {
         return ESP_ERR_INVALID_ARG;
+    }
+
+    // The panel retains its DCS brightness until reset, even after the host stops scanning.
+    if (dsi->opened && dsi->config.backlight_gpio == -1) {
+        ESP_RETURN_ON_ERROR(set_st7102_brightness(dsi, 0), TAG, "turn off panel backlight");
     }
 
     // Invalidate borrowed handles before releasing any resource. Keep each
@@ -466,7 +476,7 @@ static esp_err_t init_backlight(wt_bsp_dsi_t dsi)
 {
     const wt_bsp_dsi_config_t *config = &dsi->config;
     if (config->backlight_gpio == -1) {
-        return ESP_OK;
+        return set_st7102_brightness(dsi, 0);
     }
 
     const ledc_timer_config_t timer = {
@@ -490,6 +500,17 @@ static esp_err_t init_backlight(wt_bsp_dsi_t dsi)
     ESP_RETURN_ON_ERROR(ledc_channel_config(&channel), TAG, "configure backlight channel");
     dsi->backlight_channel_configured = true;
     return ESP_OK;
+}
+
+static esp_err_t set_st7102_brightness(wt_bsp_dsi_t dsi, unsigned int percent)
+{
+    // ST7102 V0.22, sections 6.2.30 and 6.2.32. BL=0 turns the backlight off;
+    // DBV=0 alone only requests the module's minimum brightness.
+    const uint8_t control = ST7102_BRIGHTNESS_CONTROL | (percent ? ST7102_BACKLIGHT_ON : 0U);
+    const uint8_t brightness = (percent * UINT8_MAX + 50U) / 100U;
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(dsi->io, ST7102_CMD_WRCTRLD, &control, sizeof(control)),
+                        TAG, "set ST7102 backlight control");
+    return esp_lcd_panel_io_tx_param(dsi->io, LCD_CMD_WRDISBV, &brightness, sizeof(brightness));
 }
 
 static esp_err_t deinit_backlight(wt_bsp_dsi_t dsi)
