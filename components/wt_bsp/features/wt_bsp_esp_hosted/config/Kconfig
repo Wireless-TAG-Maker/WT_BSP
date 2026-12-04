@@ -1,0 +1,14 @@
+config WT_BSP_BOARD_HAS_ESP_HOSTED
+    bool
+
+config WT_BSP_ENABLE_ESP_HOSTED
+    bool "Enable ESP-Hosted radio over SDIO"
+    depends on WT_BSP_BOARD_HAS_ESP_HOSTED && IDF_TARGET_ESP32P4 && SOC_SDMMC_HOST_SUPPORTED
+    help
+        Enable the SDIO transport to a board-mounted ESP-Hosted coprocessor.
+        Apply the transport settings from the board configuration when the BSP starts.
+
+config WT_BSP_DEP_ESP_HOSTED
+    string
+    default "y" if WT_BSP_ENABLE_ESP_HOSTED
+    default "n"

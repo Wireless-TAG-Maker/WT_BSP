@@ -1,0 +1,2 @@
+dependencies:
+  espressif/esp-gsp: "==1.10.4"

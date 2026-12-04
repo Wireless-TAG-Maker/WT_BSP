@@ -1,0 +1,1155 @@
+/**
+ * @file wt_bsp_dvp_gc2145.c
+ * @author Wireless-Tag
+ * @brief Configure the GC2145 sensor for native 720p30 DVP capture.
+ * @version 0.1
+ * @date 2026-11-26
+ *
+ * SPDX-FileCopyrightText: 2026 Wireless-Tag
+ * SPDX-FileCopyrightText: 2025 Espressif Systems (Shanghai) CO LTD
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* ==================== [Includes] ========================================== */
+
+#include <stddef.h>
+
+#include "driver/i2c_master.h"
+#include "esp_check.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "wt_bsp_dvp_gc2145.h"
+#include "wt_bsp_dvp_port.h"
+
+/* ==================== [Defines] =========================================== */
+
+#define GC2145_ADDRESS              0x3c
+#define GC2145_PID                  0x2145
+#define GC2145_TIMEOUT_MS           100
+#define GC2145_REG_DELAY            0xff
+#define GC2145_REG_RESET_RELATED    0xfe
+#define GC2145_REG_P0_OUTPUT_FORMAT 0x84
+#define GC2145_REG_OUTPUT_ENABLE    0xf2
+
+#define GC2145_OUTPUT_UYVY          0x00
+#define GC2145_OUTPUT_RGB565_BE     0x06
+
+#define GC2145_720P_XCLK_HZ          24000000U
+#define GC2145_720P_FPS              30U
+#define GC2145_720P_STARTUP_DISCARD  2U
+#define GC2145_720P_PLL_MODE2        0x83
+#define GC2145_720P_DVP_DIVIDER      0x00
+#define GC2145_720P_HBLANK           342
+#define GC2145_720P_VBLANK           17
+#define GC2145_720P_AEC_STEP         230
+#define GC2145_720P_EXPOSURE_CAP     690
+
+/* ==================== [Typedefs] ========================================== */
+
+typedef struct {
+    uint8_t reg;
+    uint8_t val;
+} gc2145_reginfo_t;
+
+typedef struct {
+    uint16_t pid;
+    uint16_t width;
+    uint16_t height;
+    uint16_t x;
+    uint16_t y;
+    uint16_t raw_width;
+    uint16_t raw_height;
+    uint16_t raw_row_start;
+    uint16_t raw_column_start;
+    uint16_t hblank;
+    uint16_t vblank;
+    uint16_t exposure;
+    uint16_t sh_delay;
+    uint8_t pll_mode1;
+    uint8_t pll_mode2;
+    uint8_t clock_divider;
+    uint8_t scalar_mode;
+    uint8_t output_format;
+    uint8_t sync_mode;
+    uint8_t output_enable;
+    uint8_t subsample;
+    uint8_t crop_enable;
+    uint8_t aec_enabled;
+    uint16_t anti_flicker_step;
+    uint16_t exposure_levels[4];
+} gc2145_readback_t;
+
+/* ==================== [Static Prototypes] ================================= */
+
+static esp_err_t gc2145_configure_uyvy(i2c_master_dev_handle_t device);
+static esp_err_t gc2145_configure_rgb565(i2c_master_dev_handle_t device);
+static esp_err_t gc2145_configure(i2c_master_dev_handle_t device, uint8_t output_format);
+static esp_err_t gc2145_set_stream(i2c_master_dev_handle_t device, bool enable);
+
+/* ==================== [Static Variables] ================================== */
+
+static const char *const TAG = "wt_bsp_dvp_gc2145";
+
+/*
+ * 复制自 espressif/esp_cam_sensor 2.6.0 的 UXGA DVP 寄存器表，寄存器值保持原样。
+ * 来源为 esp-video-components 提交 b15af0372a792a0ec86f4520775c254ae8fdc0d4，
+ * 路径为 esp_cam_sensor/sensors/gc2145/private_include/。
+ * esp_cam_sensor 2.3.0 也包含相同的 718 项。
+ * https://github.com/espressif/esp-video-components/tree/b15af0372a792a0ec86f4520775c254ae8fdc0d4/esp_cam_sensor/sensors/gc2145/private_include
+ *
+ * 使用与已验证的 720p 配置一致的基准，流输出控制与 720p 寄存器修改单独应用。
+ */
+
+/*
+ * SPDX-FileCopyrightText: 2025 Espressif Systems (Shanghai) CO LTD
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+static const gc2145_reginfo_t s_dvp_uxga_base[] = {
+    {0xfe, 0xf0},
+    {GC2145_REG_DELAY, 0x09},
+    {0xfc, 0x06},
+    {0xf6, 0x00},
+    {0xf7, 0x1d},
+    {0xf8, 0x84},
+    {0xfa, 0x00},
+    {0xf9, 0xfe},
+    {0xf2, 0x00},
+    /* ISP 寄存器 */
+    {0xfe, 0x00},
+    {0x03, 0x04},
+    {0x04, 0xe2},
+    {0x09, 0x00},
+    {0x0a, 0x00},
+    {0x0b, 0x00},
+    {0x0c, 0x00},
+    {0x0d, 0x04},
+    {0x0e, 0xc0},
+    {0x0f, 0x06},
+    {0x10, 0x52},
+    {0x12, 0x2e},
+    {0x17, 0x14},
+    {0x18, 0x22},
+    {0x19, 0x0e},
+    {0x1a, 0x01},
+    {0x1b, 0x4b},
+    {0x1c, 0x07},
+    {0x1d, 0x10},
+    {0x1e, 0x88},
+    {0x1f, 0x78},
+    {0x20, 0x03},
+    {0x21, 0x40},
+    {0x22, 0xa0},
+    {0x24, 0x16},
+    {0x25, 0x01},
+    {0x26, 0x10},
+    {0x2d, 0x60},
+    {0x30, 0x01},
+    {0x31, 0x90},
+    {0x33, 0x06},
+    {0x34, 0x01},
+    {0xfe, 0x00},
+    {0x80, 0x7f},
+    {0x81, 0x26},
+    {0x82, 0xfa},
+    {0x83, 0x00},
+    {GC2145_REG_P0_OUTPUT_FORMAT, 0x06},
+    {0x86, 0x02},
+    {0x88, 0x03},
+    {0x89, 0x03},
+    {0x85, 0x08},
+    {0x8a, 0x00},
+    {0x8b, 0x00},
+    {0xb0, 0x55},
+    {0xc3, 0x00},
+    {0xc4, 0x80},
+    {0xc5, 0x90},
+    {0xc6, 0x3b},
+    {0xc7, 0x46},
+    {0xec, 0x06},
+    {0xed, 0x04},
+    {0xee, 0x60},
+    {0xef, 0x90},
+    {0xb6, 0x01},
+    {0x90, 0x01},
+    {0x91, 0x00},
+    {0x92, 0x00},
+    {0x93, 0x00},
+    {0x94, 0x00},
+    {0x95, 0x04},
+    {0x96, 0xb0},
+    {0x97, 0x06},
+    {0x98, 0x40},
+    /* 黑电平校正 */
+    {0xfe, 0x00},
+    {0x40, 0x42},
+    {0x41, 0x00},
+    {0x43, 0x5b},
+    {0x5e, 0x00},
+    {0x5f, 0x00},
+    {0x60, 0x00},
+    {0x61, 0x00},
+    {0x62, 0x00},
+    {0x63, 0x00},
+    {0x64, 0x00},
+    {0x65, 0x00},
+    {0x66, 0x20},
+    {0x67, 0x20},
+    {0x68, 0x20},
+    {0x69, 0x20},
+    {0x76, 0x00},
+    {0x6a, 0x08},
+    {0x6b, 0x08},
+    {0x6c, 0x08},
+    {0x6d, 0x08},
+    {0x6e, 0x08},
+    {0x6f, 0x08},
+    {0x70, 0x08},
+    {0x71, 0x08},
+    {0x76, 0x00},
+    {0x72, 0xf0},
+    {0x7e, 0x3c},
+    {0x7f, 0x00},
+    {0xfe, 0x02},
+    {0x48, 0x15},
+    {0x49, 0x00},
+    {0x4b, 0x0b},
+    {0xfe, 0x00},
+    /* 自动曝光控制 */
+    {0xfe, 0x01},
+    {0x01, 0x04},
+    {0x02, 0xc0},
+    {0x03, 0x04},
+    {0x04, 0x90},
+    {0x05, 0x30},
+    {0x06, 0x90},
+    {0x07, 0x30},
+    {0x08, 0x80},
+    {0x09, 0x00},
+    {0x0a, 0x82},
+    {0x0b, 0x11},
+    {0x0c, 0x10},
+    {0x11, 0x10},
+    {0x13, 0x7b},
+    {0x17, 0x00},
+    {0x1c, 0x11},
+    {0x1e, 0x61},
+    {0x1f, 0x35},
+    {0x20, 0x40},
+    {0x22, 0x40},
+    {0x23, 0x20},
+    {0xfe, 0x02},
+    {0x0f, 0x04},
+    {0xfe, 0x01},
+    {0x12, 0x35},
+    {0x15, 0xb0},
+    {0x10, 0x31},
+    {0x3e, 0x28},
+    {0x3f, 0xb0},
+    {0x40, 0x90},
+    {0x41, 0x0f},
+
+    /* INTPEE 参数 */
+    {0xfe, 0x02},
+    {0x90, 0x6c},
+    {0x91, 0x03},
+    {0x92, 0xcb},
+    {0x94, 0x33},
+    {0x95, 0x84},
+    {0x97, 0x45},
+    {0xa2, 0x11},
+    {0xfe, 0x00},
+    /* DNDD 参数 */
+    {0xfe, 0x02},
+    {0x80, 0xc1},
+    {0x81, 0x08},
+    {0x82, 0x1f},
+    {0x83, 0x10},
+    {0x84, 0x0a},
+    {0x86, 0xf0},
+    {0x87, 0x50},
+    {0x88, 0x15},
+    {0x89, 0xb0},
+    {0x8a, 0x30},
+    {0x8b, 0x10},
+    /* ASDE 参数 */
+    {0xfe, 0x01},
+    {0x21, 0x04},
+    {0xfe, 0x02},
+    {0xa3, 0x50},
+    {0xa4, 0x20},
+    {0xa5, 0x40},
+    {0xa6, 0x80},
+    {0xab, 0x40},
+    {0xae, 0x0c},
+    {0xb3, 0x46},
+    {0xb4, 0x64},
+    {0xb6, 0x38},
+    {0xb7, 0x01},
+    {0xb9, 0x2b},
+    {0x3c, 0x04},
+    {0x3d, 0x15},
+    {0x4b, 0x06},
+    {0x4c, 0x20},
+    {0xfe, 0x00},
+    /* 伽马校正 */
+    /* 伽马曲线 1 */
+#if 1
+    {0xfe, 0x02},
+    {0x10, 0x09},
+    {0x11, 0x0d},
+    {0x12, 0x13},
+    {0x13, 0x19},
+    {0x14, 0x27},
+    {0x15, 0x37},
+    {0x16, 0x45},
+    {0x17, 0x53},
+    {0x18, 0x69},
+    {0x19, 0x7d},
+    {0x1a, 0x8f},
+    {0x1b, 0x9d},
+    {0x1c, 0xa9},
+    {0x1d, 0xbd},
+    {0x1e, 0xcd},
+    {0x1f, 0xd9},
+    {0x20, 0xe3},
+    {0x21, 0xea},
+    {0x22, 0xef},
+    {0x23, 0xf5},
+    {0x24, 0xf9},
+    {0x25, 0xff},
+#else
+    {0xfe, 0x02},
+    {0x10, 0x0a},
+    {0x11, 0x12},
+    {0x12, 0x19},
+    {0x13, 0x1f},
+    {0x14, 0x2c},
+    {0x15, 0x38},
+    {0x16, 0x42},
+    {0x17, 0x4e},
+    {0x18, 0x63},
+    {0x19, 0x76},
+    {0x1a, 0x87},
+    {0x1b, 0x96},
+    {0x1c, 0xa2},
+    {0x1d, 0xb8},
+    {0x1e, 0xcb},
+    {0x1f, 0xd8},
+    {0x20, 0xe2},
+    {0x21, 0xe9},
+    {0x22, 0xf0},
+    {0x23, 0xf8},
+    {0x24, 0xfd},
+    {0x25, 0xff},
+    {0xfe, 0x00},
+#endif
+    {0xfe, 0x00},
+    {0xc6, 0x20},
+    {0xc7, 0x2b},
+    /* 伽马曲线 2 */
+#if 1
+    {0xfe, 0x02},
+    {0x26, 0x0f},
+    {0x27, 0x14},
+    {0x28, 0x19},
+    {0x29, 0x1e},
+    {0x2a, 0x27},
+    {0x2b, 0x33},
+    {0x2c, 0x3b},
+    {0x2d, 0x45},
+    {0x2e, 0x59},
+    {0x2f, 0x69},
+    {0x30, 0x7c},
+    {0x31, 0x89},
+    {0x32, 0x98},
+    {0x33, 0xae},
+    {0x34, 0xc0},
+    {0x35, 0xcf},
+    {0x36, 0xda},
+    {0x37, 0xe2},
+    {0x38, 0xe9},
+    {0x39, 0xf3},
+    {0x3a, 0xf9},
+    {0x3b, 0xff},
+#else
+    /* 室外伽马曲线 */
+    {0xfe, 0x02},
+    {0x26, 0x17},
+    {0x27, 0x18},
+    {0x28, 0x1c},
+    {0x29, 0x20},
+    {0x2a, 0x28},
+    {0x2b, 0x34},
+    {0x2c, 0x40},
+    {0x2d, 0x49},
+    {0x2e, 0x5b},
+    {0x2f, 0x6d},
+    {0x30, 0x7d},
+    {0x31, 0x89},
+    {0x32, 0x97},
+    {0x33, 0xac},
+    {0x34, 0xc0},
+    {0x35, 0xcf},
+    {0x36, 0xda},
+    {0x37, 0xe5},
+    {0x38, 0xec},
+    {0x39, 0xf8},
+    {0x3a, 0xfd},
+    {0x3b, 0xff},
+#endif
+    /* YCP 参数 */
+    {0xfe, 0x02},
+    {0xd1, 0x40},
+    {0xd2, 0x40},
+    {0xd3, 0x48},
+    {0xd6, 0xf0},
+    {0xd7, 0x10},
+    {0xd8, 0xda},
+    {0xdd, 0x14},
+    {0xde, 0x86},
+    {0xed, 0x80},
+    {0xee, 0x00},
+    {0xef, 0x3f},
+    {0xd8, 0xd8},
+    /* ABS 参数 */
+    {0xfe, 0x01},
+    {0x9f, 0x40},
+    /* 镜头阴影校正 */
+    {0xfe, 0x01},
+    {0xc2, 0x14},
+    {0xc3, 0x0d},
+    {0xc4, 0x0c},
+    {0xc8, 0x15},
+    {0xc9, 0x0d},
+    {0xca, 0x0a},
+    {0xbc, 0x24},
+    {0xbd, 0x10},
+    {0xbe, 0x0b},
+    {0xb6, 0x25},
+    {0xb7, 0x16},
+    {0xb8, 0x15},
+    {0xc5, 0x00},
+    {0xc6, 0x00},
+    {0xc7, 0x00},
+    {0xcb, 0x00},
+    {0xcc, 0x00},
+    {0xcd, 0x00},
+    {0xbf, 0x07},
+    {0xc0, 0x00},
+    {0xc1, 0x00},
+    {0xb9, 0x00},
+    {0xba, 0x00},
+    {0xbb, 0x00},
+    {0xaa, 0x01},
+    {0xab, 0x01},
+    {0xac, 0x00},
+    {0xad, 0x05},
+    {0xae, 0x06},
+    {0xaf, 0x0e},
+    {0xb0, 0x0b},
+    {0xb1, 0x07},
+    {0xb2, 0x06},
+    {0xb3, 0x17},
+    {0xb4, 0x0e},
+    {0xb5, 0x0e},
+    {0xd0, 0x09},
+    {0xd1, 0x00},
+    {0xd2, 0x00},
+    {0xd6, 0x08},
+    {0xd7, 0x00},
+    {0xd8, 0x00},
+    {0xd9, 0x00},
+    {0xda, 0x00},
+    {0xdb, 0x00},
+    {0xd3, 0x0a},
+    {0xd4, 0x00},
+    {0xd5, 0x00},
+    {0xa4, 0x00},
+    {0xa5, 0x00},
+    {0xa6, 0x77},
+    {0xa7, 0x77},
+    {0xa8, 0x77},
+    {0xa9, 0x77},
+    {0xa1, 0x80},
+    {0xa2, 0x80},
+
+    {0xfe, 0x01},
+    {0xdf, 0x0d},
+    {0xdc, 0x25},
+    {0xdd, 0x30},
+    {0xe0, 0x77},
+    {0xe1, 0x80},
+    {0xe2, 0x77},
+    {0xe3, 0x90},
+    {0xe6, 0x90},
+    {0xe7, 0xa0},
+    {0xe8, 0x90},
+    {0xe9, 0xa0},
+    {0xfe, 0x00},
+    /* 自动白平衡 */
+    {0xfe, 0x01},
+    {0x4f, 0x00},
+    {0x4f, 0x00},
+    {0x4b, 0x01},
+    {0x4f, 0x00},
+
+    {0x4c, 0x01},
+    {0x4d, 0x71},
+    {0x4e, 0x01},
+    {0x4c, 0x01},
+    {0x4d, 0x91},
+    {0x4e, 0x01},
+    {0x4c, 0x01},
+    {0x4d, 0x70},
+    {0x4e, 0x01},
+    {0x4c, 0x01},
+    {0x4d, 0x90},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0xb0},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0x8f},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0x6f},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0xaf},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0xd0},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0xf0},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0xcf},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0xef},
+    {0x4e, 0x02},
+    {0x4c, 0x01},
+    {0x4d, 0x6e},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x8e},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xae},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xce},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x4d},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x6d},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x8d},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xad},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xcd},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x4c},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x6c},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x8c},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xac},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xcc},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xcb},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x4b},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x6b},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x8b},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0xab},
+    {0x4e, 0x03},
+    {0x4c, 0x01},
+    {0x4d, 0x8a},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0xaa},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0xca},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0xca},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0xc9},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0x8a},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0x89},
+    {0x4e, 0x04},
+    {0x4c, 0x01},
+    {0x4d, 0xa9},
+    {0x4e, 0x04},
+    {0x4c, 0x02},
+    {0x4d, 0x0b},
+    {0x4e, 0x05},
+    {0x4c, 0x02},
+    {0x4d, 0x0a},
+    {0x4e, 0x05},
+    {0x4c, 0x01},
+    {0x4d, 0xeb},
+    {0x4e, 0x05},
+    {0x4c, 0x01},
+    {0x4d, 0xea},
+    {0x4e, 0x05},
+    {0x4c, 0x02},
+    {0x4d, 0x09},
+    {0x4e, 0x05},
+    {0x4c, 0x02},
+    {0x4d, 0x29},
+    {0x4e, 0x05},
+    {0x4c, 0x02},
+    {0x4d, 0x2a},
+    {0x4e, 0x05},
+    {0x4c, 0x02},
+    {0x4d, 0x4a},
+    {0x4e, 0x05},
+    {0x4c, 0x02},
+    {0x4d, 0x8a},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0x49},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0x69},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0x89},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0xa9},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0x48},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0x68},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0x69},
+    {0x4e, 0x06},
+    {0x4c, 0x02},
+    {0x4d, 0xca},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xc9},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xe9},
+    {0x4e, 0x07},
+    {0x4c, 0x03},
+    {0x4d, 0x09},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xc8},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xe8},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xa7},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xc7},
+    {0x4e, 0x07},
+    {0x4c, 0x02},
+    {0x4d, 0xe7},
+    {0x4e, 0x07},
+    {0x4c, 0x03},
+    {0x4d, 0x07},
+    {0x4e, 0x07},
+
+    {0x4f, 0x01},
+    {0x50, 0x80},
+    {0x51, 0xa8},
+    {0x52, 0x47},
+    {0x53, 0x38},
+    {0x54, 0xc7},
+    {0x56, 0x0e},
+    {0x58, 0x08},
+    {0x5b, 0x00},
+    {0x5c, 0x74},
+    {0x5d, 0x8b},
+    {0x61, 0xdb},
+    {0x62, 0xb8},
+    {0x63, 0x86},
+    {0x64, 0xc0},
+    {0x65, 0x04},
+    {0x67, 0xa8},
+    {0x68, 0xb0},
+    {0x69, 0x00},
+    {0x6a, 0xa8},
+    {0x6b, 0xb0},
+    {0x6c, 0xaf},
+    {0x6d, 0x8b},
+    {0x6e, 0x50},
+    {0x6f, 0x18},
+    {0x73, 0xf0},
+    {0x70, 0x0d},
+    {0x71, 0x60},
+    {0x72, 0x80},
+    {0x74, 0x01},
+    {0x75, 0x01},
+    {0x7f, 0x0c},
+    {0x76, 0x70},
+    {0x77, 0x58},
+    {0x78, 0xa0},
+    {0x79, 0x5e},
+    {0x7a, 0x54},
+    {0x7b, 0x58},
+    {0xfe, 0x00},
+    /*CC*/
+    {0xfe, 0x02},
+    {0xc0, 0x01},
+    {0xc1, 0x44},
+    {0xc2, 0xfd},
+    {0xc3, 0x04},
+    {0xc4, 0xF0},
+    {0xc5, 0x48},
+    {0xc6, 0xfd},
+    {0xc7, 0x46},
+    {0xc8, 0xfd},
+    {0xc9, 0x02},
+    {0xca, 0xe0},
+    {0xcb, 0x45},
+    {0xcc, 0xec},
+    {0xcd, 0x48},
+    {0xce, 0xf0},
+    {0xcf, 0xf0},
+    {0xe3, 0x0c},
+    {0xe4, 0x4b},
+    {0xe5, 0xe0},
+    /* ABS 参数 */
+    {0xfe, 0x01},
+    {0x9f, 0x40},
+    {0xfe, 0x00},
+    /* 输出配置 */
+    {0xfe, 0x00},
+    {0xf2, 0x0f},
+    /* 强光黑斑抑制 */
+    {0xfe, 0x02},
+    {0x40, 0xbf},
+    {0x46, 0xcf},
+    {0xfe, 0x00},
+
+    /* 50 Hz 环境下的帧率配置 */
+    {0xfe, 0x00},
+    {0x05, 0x01},
+    {0x06, 0x56},
+    {0x07, 0x00},
+    {0x08, 0x32},
+    {0xfe, 0x01},
+    {0x25, 0x00},
+    {0x26, 0xfa},
+
+    {0x27, 0x04},
+    {0x28, 0xe2},
+    {0x29, 0x04},
+    {0x2a, 0xe2},
+    {0x2b, 0x04},
+    {0x2c, 0xe2},
+    {0x2d, 0x04},
+    {0x2e, 0xe2},
+
+    // 全幅窗口
+    {0xfe, 0x00},
+    {0xfd, 0x01},
+    {0xfa, 0x00},
+    /* 裁剪窗口 */
+    {0xfe, 0x00},
+    {0x90, 0x01},
+    {0x91, 0x00},
+    {0x92, 0x00},
+    {0x93, 0x00},
+    {0x94, 0x00},
+    {0x95, 0x02},
+    {0x96, 0x58},
+    {0x97, 0x03},
+    {0x98, 0x20},
+    {0x99, 0x11},
+    {0x9a, 0x06},
+    /* 自动白平衡 */
+    {0xfe, 0x00},
+    {0xec, 0x02},
+    {0xed, 0x02},
+    {0xee, 0x30},
+    {0xef, 0x48},
+    {0xfe, 0x02},
+    {0x9d, 0x08},
+    {0xfe, 0x01},
+    {0x74, 0x00},
+    /* 自动曝光控制 */
+    {0xfe, 0x01},
+    {0x01, 0x04},
+    {0x02, 0x60},
+    {0x03, 0x02},
+    {0x04, 0x48},
+    {0x05, 0x18},
+    {0x06, 0x50},
+    {0x07, 0x10},
+    {0x08, 0x38},
+    {0x0a, 0x80},
+    {0x21, 0x04},
+    {0xfe, 0x00},
+    {0x20, 0x03},
+    {0xfe, 0x00},
+
+    {0xfd, 0x00},
+    {0xfa, 0x00},
+    /* 裁剪窗口 */
+    {0xfe, 0x00},
+    {0x90, 0x01},
+    {0x91, 0x00},
+    {0x92, 0x00},
+    {0x93, 0x00},
+    {0x94, 0x00},
+    {0x95, 0x04},
+    {0x96, 0xb0},
+    {0x97, 0x06},
+    {0x98, 0x40},
+    {0x99, 0x11},
+    {0x9a, 0x06},
+    /* 自动白平衡 */
+    {0xfe, 0x00},
+    {0xec, 0x06},
+    {0xed, 0x04},
+    {0xee, 0x60},
+    {0xef, 0x90},
+    {0xfe, 0x01},
+    {0x74, 0x01},
+    /* 自动曝光控制 */
+    {0xfe, 0x01},
+    {0x01, 0x04},
+    {0x02, 0xc0},
+    {0x03, 0x04},
+    {0x04, 0x90},
+    {0x05, 0x30},
+    {0x06, 0x90},
+    {0x07, 0x30},
+    {0x08, 0x80},
+    {0x0a, 0x82},
+    {0xfe, 0x01},
+    {0x21, 0x04},
+    {0xfe, 0x00},
+    {0x20, 0x15},
+    {0xfe, 0x00},
+};
+
+/* ==================== [Global Variables] ================================== */
+
+const wt_bsp_dvp_sensor_t wt_bsp_dvp_gc2145_720p30 = {
+    .format = {
+        .width = WT_BSP_DVP_GC2145_720P_WIDTH,
+        .height = WT_BSP_DVP_GC2145_720P_HEIGHT,
+        .fps = GC2145_720P_FPS,
+        .pixel_format = WT_BSP_DVP_PIX_FMT_UYVY,
+    },
+    .xclk_hz = GC2145_720P_XCLK_HZ,
+    .sccb_address = GC2145_ADDRESS,
+    .startup_discard = GC2145_720P_STARTUP_DISCARD,
+    .configure = gc2145_configure_uyvy,
+    .set_stream = gc2145_set_stream,
+};
+
+const wt_bsp_dvp_sensor_t wt_bsp_dvp_gc2145_720p30_rgb565 = {
+    .format = {
+        .width = WT_BSP_DVP_GC2145_720P_WIDTH,
+        .height = WT_BSP_DVP_GC2145_720P_HEIGHT,
+        .fps = GC2145_720P_FPS,
+        .pixel_format = WT_BSP_DVP_PIX_FMT_RGB565_BE,
+    },
+    .xclk_hz = GC2145_720P_XCLK_HZ,
+    .sccb_address = GC2145_ADDRESS,
+    .startup_discard = GC2145_720P_STARTUP_DISCARD,
+    .configure = gc2145_configure_rgb565,
+    .set_stream = gc2145_set_stream,
+};
+
+/* ==================== [Macros] ============================================ */
+
+/* ==================== [Global Functions] ================================== */
+
+/* ==================== [Static Functions] ================================== */
+
+static void gc2145_delay_ms(uint32_t ms)
+{
+    /* Round up and account for a partial first scheduler tick. */
+    const TickType_t ticks = (ms * configTICK_RATE_HZ + 999U) / 1000U;
+    vTaskDelay(ticks + 1);
+}
+
+static esp_err_t gc2145_write(i2c_master_dev_handle_t device, uint8_t reg, uint8_t value)
+{
+    const uint8_t data[] = {reg, value};
+    return i2c_master_transmit(device, data, sizeof(data), GC2145_TIMEOUT_MS);
+}
+
+static esp_err_t gc2145_read(i2c_master_dev_handle_t device, uint8_t reg, uint8_t *value)
+{
+    return i2c_master_transmit_receive(device, &reg, sizeof(reg), value, 1,
+                                       GC2145_TIMEOUT_MS);
+}
+
+static esp_err_t gc2145_read_u16(i2c_master_dev_handle_t device, uint8_t reg, uint16_t *value)
+{
+    uint8_t high;
+    uint8_t low;
+    ESP_RETURN_ON_ERROR(gc2145_read(device, reg, &high), TAG, "read 0x%02x", reg);
+    ESP_RETURN_ON_ERROR(gc2145_read(device, reg + 1, &low), TAG, "read 0x%02x", reg + 1);
+    *value = ((uint16_t)high << 8) | low;
+    return ESP_OK;
+}
+
+static esp_err_t gc2145_write_u16(i2c_master_dev_handle_t device, uint8_t reg, uint16_t value)
+{
+    ESP_RETURN_ON_ERROR(gc2145_write(device, reg, value >> 8), TAG, "write 0x%02x", reg);
+    return gc2145_write(device, reg + 1, value & 0xff);
+}
+
+static esp_err_t gc2145_read_exposure(i2c_master_dev_handle_t device, uint16_t *value)
+{
+    /* AEC 可能在两次 SCCB 传输之间更新；高字节发生变化时重新读取。 */
+    for (unsigned int attempt = 0; attempt < 3; attempt++) {
+        uint8_t high_before;
+        uint8_t low;
+        uint8_t high_after;
+        ESP_RETURN_ON_ERROR(gc2145_read(device, 0x03, &high_before), TAG, "read exposure high");
+        ESP_RETURN_ON_ERROR(gc2145_read(device, 0x04, &low), TAG, "read exposure low");
+        ESP_RETURN_ON_ERROR(gc2145_read(device, 0x03, &high_after), TAG, "verify exposure high");
+        if ((high_before & 0x1f) == (high_after & 0x1f)) {
+            *value = ((uint16_t)(high_after & 0x1f) << 8) | low;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_INVALID_STATE;
+}
+
+static esp_err_t gc2145_restore_page0(i2c_master_dev_handle_t device, esp_err_t result)
+{
+    esp_err_t restore = gc2145_write(device, GC2145_REG_RESET_RELATED, 0);
+    return result == ESP_OK ? restore : result;
+}
+
+static esp_err_t gc2145_set_stream(i2c_master_dev_handle_t device, bool enable)
+{
+    if (device == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    ESP_RETURN_ON_ERROR(gc2145_write(device, GC2145_REG_RESET_RELATED, 0), TAG, "select page 0");
+    return gc2145_write(device, GC2145_REG_OUTPUT_ENABLE, enable ? 0x0f : 0);
+}
+
+static esp_err_t gc2145_write_table(i2c_master_dev_handle_t device,
+                                    const gc2145_reginfo_t *table, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (table[i].reg == GC2145_REG_DELAY) {
+            gc2145_delay_ms(table[i].val);
+            continue;
+        }
+        /* 采集配置与最终窗口就绪前，保持 DVP 输出关闭。 */
+        uint8_t value = table[i].reg == GC2145_REG_OUTPUT_ENABLE ? 0 : table[i].val;
+        ESP_RETURN_ON_ERROR(gc2145_write(device, table[i].reg, value), TAG,
+                            "register table failed at index %u", (unsigned int)i);
+    }
+    return ESP_OK;
+}
+
+static esp_err_t gc2145_apply_720p_timing(i2c_master_dev_handle_t device, uint8_t output_format)
+{
+    /*
+     * 窗口几何参数和 AEC 值取自 Linux 的 GC2145 720p 模式：
+     * https://github.com/torvalds/linux/blob/master/drivers/media/i2c/gc2145.c
+     * 保留乐鑫寄存器表中的 DVP 时钟控制、信号极性与全像素读出配置。
+     */
+    static const gc2145_reginfo_t geometry[] = {
+        {0xfe, 0x00},
+        {0x09, 0x00}, {0x0a, 0xf0}, /* 原始行起点为 240。 */
+        {0x0b, 0x00}, {0x0c, 0xa0}, /* 原始列起点为 160。 */
+        {0x0d, 0x02}, {0x0e, 0xe0}, /* 原始高度为 736。 */
+        {0x0f, 0x05}, {0x10, 0x10}, /* 原始宽度为 1296。 */
+        {0x90, 0x01},
+        {0x91, 0x00}, {0x92, 0x00}, {0x93, 0x00}, {0x94, 0x00},
+        {0x95, 0x02}, {0x96, 0xd0}, /* 输出高度为 720。 */
+        {0x97, 0x05}, {0x98, 0x00}, /* 输出宽度为 1280。 */
+        /* AEC 初始曝光保持在裁剪后行时序允许的范围内。 */
+        {0x03, 0x02}, {0x04, 0xb2},
+    };
+    ESP_RETURN_ON_ERROR(gc2145_write_table(device, geometry, sizeof(geometry) / sizeof(geometry[0])),
+                        TAG, "set 720p sensor window");
+    /* 两个预设共用窗口和时序，在第 0 页选择各自的原生线上格式。 */
+    ESP_RETURN_ON_ERROR(gc2145_write(device, GC2145_REG_P0_OUTPUT_FORMAT, output_format),
+                        TAG, "select DVP output format");
+    ESP_RETURN_ON_ERROR(gc2145_write(device, 0xfa, GC2145_720P_DVP_DIVIDER), TAG, "set DVP divider");
+    ESP_RETURN_ON_ERROR(gc2145_write(device, 0xf8, GC2145_720P_PLL_MODE2), TAG, "set 720p PLL");
+    ESP_RETURN_ON_ERROR(gc2145_write_u16(device, 0x05, GC2145_720P_HBLANK), TAG, "set 720p HBLANK");
+    ESP_RETURN_ON_ERROR(gc2145_write_u16(device, 0x07, GC2145_720P_VBLANK), TAG, "set 720p VBLANK");
+    ESP_RETURN_ON_ERROR(gc2145_write(device, GC2145_REG_RESET_RELATED, 1), TAG, "select AEC page");
+    ESP_RETURN_ON_ERROR(gc2145_write_u16(device, 0x25, GC2145_720P_AEC_STEP), TAG, "set 720p anti-flicker step");
+    for (size_t i = 0; i < 4; i++) {
+        ESP_RETURN_ON_ERROR(gc2145_write_u16(device, 0x27 + 2 * i, GC2145_720P_EXPOSURE_CAP), TAG, "set 720p exposure cap");
+    }
+    return gc2145_restore_page0(device, ESP_OK);
+}
+
+static esp_err_t gc2145_readback_registers(i2c_master_dev_handle_t device, gc2145_readback_t *readback)
+{
+    gc2145_readback_t state = {0};
+    ESP_RETURN_ON_ERROR(gc2145_write(device, GC2145_REG_RESET_RELATED, 0), TAG, "select page 0");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0xf0, &state.pid), TAG, "read PID");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x91, &state.y), TAG, "read output Y");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x93, &state.x), TAG, "read output X");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x95, &state.height), TAG, "read output height");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x97, &state.width), TAG, "read output width");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x09, &state.raw_row_start), TAG, "read raw row start");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x0b, &state.raw_column_start), TAG, "read raw column start");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x0d, &state.raw_height), TAG, "read raw height");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x0f, &state.raw_width), TAG, "read raw width");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x05, &state.hblank), TAG, "read horizontal blanking");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x07, &state.vblank), TAG, "read vertical blanking");
+    ESP_RETURN_ON_ERROR(gc2145_read_exposure(device, &state.exposure), TAG, "read exposure");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x11, &state.sh_delay), TAG, "read shutter delay");
+    state.sh_delay &= 0x03ff;
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0xb6, &state.aec_enabled), TAG, "read AEC enable");
+    state.aec_enabled &= 1;
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0xf7, &state.pll_mode1), TAG, "read PLL mode 1");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0xf8, &state.pll_mode2), TAG, "read PLL mode 2");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0xfa, &state.clock_divider), TAG, "read clock divider");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0xfd, &state.scalar_mode), TAG, "read scalar mode");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, GC2145_REG_P0_OUTPUT_FORMAT, &state.output_format),
+                        TAG, "read output format");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0x86, &state.sync_mode), TAG, "read sync mode");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0xf2, &state.output_enable), TAG, "read output enable");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0x90, &state.crop_enable), TAG, "read crop enable");
+    ESP_RETURN_ON_ERROR(gc2145_read(device, 0x99, &state.subsample), TAG, "read subsampling");
+    ESP_RETURN_ON_ERROR(gc2145_write(device, GC2145_REG_RESET_RELATED, 1), TAG, "select AEC page");
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x25, &state.anti_flicker_step), TAG, "read anti-flicker step");
+    state.anti_flicker_step &= 0x1fff;
+    for (size_t i = 0; i < 4; i++) {
+        ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0x27 + 2 * i, &state.exposure_levels[i]),
+                            TAG, "read exposure level %u", (unsigned int)i);
+        state.exposure_levels[i] &= 0x1fff;
+    }
+    *readback = state;
+    return ESP_OK;
+}
+
+static esp_err_t gc2145_verify(i2c_master_dev_handle_t device, uint8_t output_format)
+{
+    gc2145_readback_t state;
+    const esp_err_t read_status = gc2145_readback_registers(device, &state);
+    ESP_RETURN_ON_ERROR(gc2145_restore_page0(device, read_status), TAG, "read configured mode");
+
+    bool matches = state.pid == GC2145_PID &&
+                   state.width == WT_BSP_DVP_GC2145_720P_WIDTH &&
+                   state.height == WT_BSP_DVP_GC2145_720P_HEIGHT &&
+                   state.x == 0 && state.y == 0 && state.raw_width == 1296 &&
+                   state.raw_height == 736 && state.raw_row_start == 240 &&
+                   state.raw_column_start == 160 && state.hblank == GC2145_720P_HBLANK &&
+                   state.vblank == GC2145_720P_VBLANK && state.pll_mode1 == 0x1d &&
+                   state.pll_mode2 == GC2145_720P_PLL_MODE2 && state.output_format == output_format &&
+                   state.clock_divider == GC2145_720P_DVP_DIVIDER && state.output_enable == 0 &&
+                   state.crop_enable == 1 && state.subsample == 0x11 && state.sync_mode == 0x02 &&
+                   state.scalar_mode == 0 && state.aec_enabled &&
+                   state.anti_flicker_step == GC2145_720P_AEC_STEP;
+
+    for (size_t i = 0; i < sizeof(state.exposure_levels) / sizeof(state.exposure_levels[0]); ++i) {
+        matches = matches && state.exposure_levels[i] == GC2145_720P_EXPOSURE_CAP;
+    }
+    if (!matches) {
+        ESP_LOGE(TAG, "720p readback mismatch: PID=%04x raw=%ux%u output=%ux%u format=%02x "
+                      "PLL=%02x/%02x FA=%02x HB=%u VB=%u sh_delay=%u exposure=%u sync=%02x",
+                 (unsigned)state.pid, (unsigned)state.raw_width, (unsigned)state.raw_height,
+                 (unsigned)state.width, (unsigned)state.height, (unsigned)state.output_format,
+                 (unsigned)state.pll_mode1, (unsigned)state.pll_mode2, (unsigned)state.clock_divider,
+                 (unsigned)state.hblank, (unsigned)state.vblank, (unsigned)state.sh_delay,
+                 (unsigned)state.exposure, (unsigned)state.sync_mode);
+    }
+    return matches ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+
+static esp_err_t gc2145_configure_uyvy(i2c_master_dev_handle_t device)
+{
+    return gc2145_configure(device, GC2145_OUTPUT_UYVY);
+}
+
+static esp_err_t gc2145_configure_rgb565(i2c_master_dev_handle_t device)
+{
+    return gc2145_configure(device, GC2145_OUTPUT_RGB565_BE);
+}
+
+static esp_err_t gc2145_configure(i2c_master_dev_handle_t device, uint8_t output_format)
+{
+    if (device == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    /* Other sensors can share this SCCB address. Confirm the PID before loading a mode. */
+    ESP_RETURN_ON_ERROR(gc2145_write(device, GC2145_REG_RESET_RELATED, 0), TAG, "select PID page");
+    uint16_t pid;
+    ESP_RETURN_ON_ERROR(gc2145_read_u16(device, 0xf0, &pid), TAG, "read PID");
+    if (pid != GC2145_PID) {
+        ESP_LOGE(TAG, "Expected GC2145, received PID=0x%04x", (unsigned)pid);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    esp_err_t result = gc2145_write_table(device, s_dvp_uxga_base,
+                                          sizeof(s_dvp_uxga_base) / sizeof(s_dvp_uxga_base[0]));
+    if (result == ESP_OK) {
+        result = gc2145_apply_720p_timing(device, output_format);
+    }
+    if (result == ESP_OK) {
+        result = gc2145_set_stream(device, false);
+    }
+    if (result == ESP_OK) {
+        /* Check the shadow timing registers only after the new mode has settled. */
+        gc2145_delay_ms(120);
+        result = gc2145_verify(device, output_format);
+    }
+
+    if (result != ESP_OK) {
+        /* The DVP core still holds the SCCB device and XCLK during rollback. */
+        const esp_err_t stop_status = gc2145_set_stream(device, false);
+        if (stop_status != ESP_OK) {
+            ESP_LOGE(TAG, "Unable to stop output after configuration failed: %s",
+                     esp_err_to_name(stop_status));
+        }
+        return result;
+    }
+
+    const char *format_name = output_format == GC2145_OUTPUT_RGB565_BE ? "RGB565_BE" : "UYVY";
+    ESP_LOGI(TAG, "GC2145 PID=0x%04x, configured for 1280x720 %s", (unsigned)pid, format_name);
+    return ESP_OK;
+}

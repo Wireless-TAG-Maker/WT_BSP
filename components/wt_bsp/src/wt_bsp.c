@@ -1,17 +1,20 @@
 /**
  * @file wt_bsp.c
  * @author cangyu (sky.kirto@qq.com)
- * @brief
+ * @brief Bind the selected board's devices and manage borrowed handles.
  * @version 0.1
  * @date 2026-05-11
  *
  * @copyright Copyright (c) 2026, Wireless-Tag. All rights reserved.
- *
  */
 
 /* ==================== [Includes] ========================================== */
 
-#include "wt_bsp_port.h"
+#include "wt_bsp.h"
+#include "wt_bsp_board_desc.h"
+#include "wt_bsp_board_port.h"
+
+#include <stdbool.h>
 #include "esp_log.h"
 
 /* ==================== [Defines] =========================================== */
@@ -20,10 +23,14 @@
 
 /* ==================== [Static Prototypes] ================================= */
 
+static bool board_is_valid(const wt_bsp_board_desc_t *board);
+
 /* ==================== [Static Variables] ================================== */
 
 static const char *TAG = "wt_bsp";
-static wt_bsp_obj_t g_bsp = {0};
+static const wt_bsp_board_desc_t *s_board;
+static size_t s_initialized_devices;
+static bool s_ready;
 
 /* ==================== [Macros] ============================================ */
 
@@ -31,115 +38,90 @@ static wt_bsp_obj_t g_bsp = {0};
 
 esp_err_t wt_bsp_init(void)
 {
-    wt_bsp_interface_t * bsp_interface = board_get_bsp_interface();
-    if (bsp_interface == NULL) {
-        ESP_LOGE(TAG, "Failed to get BSP interface");
-        return ESP_ERR_INVALID_ARG;
+    if (s_ready) {
+        return ESP_OK;
+    }
+    if (s_board != NULL) {
+        return ESP_ERR_INVALID_STATE;
     }
 
-    g_bsp.interface = bsp_interface;
-    return bsp_interface->init();
+    const wt_bsp_board_desc_t *board = &wt_bsp_selected_board;
+    if (!board_is_valid(board)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_err_t ret = wt_bsp_board_init(board->board_info, &board->info);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    s_board = board;
+    for (size_t i = 0; i < board->device_count; ++i) {
+        const wt_bsp_device_desc_t *device = &board->devices[i];
+        ret = device->init((wt_bsp_device_id_t)i, device->driver);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to initialize device %u: %s", (unsigned int)i, esp_err_to_name(ret));
+            (void)wt_bsp_deinit();
+            return ret;
+        }
+        ++s_initialized_devices;
+    }
+    s_ready = true;
+    return ESP_OK;
 }
 
 esp_err_t wt_bsp_deinit(void)
 {
-    if ( g_bsp.interface == NULL || g_bsp.interface->deinit == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
+    if (s_board == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    esp_err_t ret = g_bsp.interface->deinit();
-    if (ret == ESP_OK) {
-        g_bsp.interface = NULL;
+
+    s_ready = false;
+    while (s_initialized_devices != 0) {
+        size_t i = s_initialized_devices - 1;
+        const wt_bsp_device_desc_t *device = &s_board->devices[i];
+        esp_err_t ret = device->deinit((wt_bsp_device_id_t)i, device->driver);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to release device %u: %s", (unsigned int)i, esp_err_to_name(ret));
+            return ret;
+        }
+        --s_initialized_devices;
     }
-    return ret;
+    s_board = NULL;
+    return ESP_OK;
 }
 
 wt_bsp_board_t wt_bsp_get_board(void)
 {
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_board == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
-        return NULL;
-    }
-    return g_bsp.interface->get_board();
+    return s_ready ? s_board->board_info : NULL;
 }
 
-wt_bsp_button_t wt_bsp_get_button(void)
+void *wt_bsp_get_handle(wt_bsp_device_id_t id)
 {
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_button == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
+    if (!s_ready || id < 0 || id >= WT_BSP_DEVICE_ID_COUNT) {
         return NULL;
     }
-    return g_bsp.interface->get_button();
-}
-
-wt_bsp_rgb_t wt_bsp_get_rgb(void)
-{
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_rgb == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
-        return NULL;
-    }
-    return g_bsp.interface->get_rgb();
-}
-
-wt_bsp_sdmmc_t wt_bsp_get_sdmmc(void)
-{
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_sdmmc == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
-        return NULL;
-    }
-    return g_bsp.interface->get_sdmmc();
-}
-
-wt_bsp_dsi_t wt_bsp_get_dsi(void)
-{
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_dsi == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
-        return NULL;
-    }
-    return g_bsp.interface->get_dsi();
-}
-
-wt_bsp_csi_t wt_bsp_get_csi(void)
-{
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_csi == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
-        return NULL;
-    }
-    return g_bsp.interface->get_csi();
-}
-
-wt_bsp_touch_t wt_bsp_get_touch(void)
-{
-    if ( g_bsp.interface == NULL || g_bsp.interface->get_touch == NULL) {
-        ESP_LOGE(TAG, "BSP is NULL");
-        return NULL;
-    }
-    return g_bsp.interface->get_touch();
-}
-
-
-wt_bsp_usb_device_cdc_t wt_bsp_get_usb_device_cdc(void)
-{
-    if (g_bsp.interface == NULL || g_bsp.interface->get_usb_device_cdc == NULL) {
-        return NULL;
-    }
-    return g_bsp.interface->get_usb_device_cdc();
-}
-
-wt_bsp_camera_t wt_bsp_get_camera(void)
-{
-    if (g_bsp.interface == NULL || g_bsp.interface->get_camera == NULL) {
-        return NULL;
-    }
-    return g_bsp.interface->get_camera();
-}
-
-wt_bsp_usb_device_uvc_t wt_bsp_get_usb_device_uvc(void)
-{
-    if (g_bsp.interface == NULL || g_bsp.interface->get_usb_device_uvc == NULL) {
-        return NULL;
-    }
-    return g_bsp.interface->get_usb_device_uvc();
+    return s_board->devices[id].object;
 }
 
 /* ==================== [Static Functions] ================================== */
+
+static bool board_is_valid(const wt_bsp_board_desc_t *board)
+{
+    if (board == NULL || board->info.name == NULL || board->board_info == NULL ||
+            board->device_count != WT_BSP_DEVICE_ID_COUNT ||
+            (board->device_count != 0 && board->devices == NULL)) {
+        return false;
+    }
+    for (size_t i = 0; i < board->device_count; ++i) {
+        const wt_bsp_device_desc_t *device = &board->devices[i];
+        if (device->driver < 0 || device->driver >= WT_BSP_DRIVER_COUNT ||
+                device->object == NULL || device->init == NULL || device->deinit == NULL) {
+            return false;
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (board->devices[j].object == device->object) {
+                return false;
+            }
+        }
+    }
+    return true;
+}

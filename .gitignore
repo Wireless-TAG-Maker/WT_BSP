@@ -1,43 +1,8 @@
 build/
-.DS_Store
-.vscode/
-.claude/
-.codex/
-temp/
-bsp_self_test/
-build_slave
-BSP_STRUCTURE_REVIEW.md
-
-# Python cache files
-__pycache__/
-*.py[cod]
-
-# Example project files
-examples/**/build/
-examples/**/build_*_*/
-examples/**/sdkconfig
-examples/**/sdkconfig.board
-examples/**/sdkconfig.board.Kconfig
-examples/**/sdkconfig.old
-
-# VIM files
-*.swp
-*.swo
-
-# Sublime Text files
-*.sublime-project
-*.sublime-workspace
-
-# Clion IDE CMake build & config
-.idea/
-cmake-build-*/
-
-# ESP-IDF default build directory name
-build
-build-*
-
-# lock files for examples and components
+build-*/
+sdkconfig
+sdkconfig.old
+managed_components/
 dependencies.lock
-
-# managed_components for examples
-managed_components
+.DS_Store
+/data/

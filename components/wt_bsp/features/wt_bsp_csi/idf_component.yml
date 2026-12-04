@@ -1,0 +1,7 @@
+license: Apache-2.0
+
+dependencies:
+  idf: ">=6.1"
+  espressif/esp_video:
+    version: "2.6.0"
+    require: public

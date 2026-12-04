@@ -1,0 +1,13 @@
+dependencies:
+  media_csi:
+    path: ../../common_components/media_csi
+    require: private
+  media_jpeg_encoder:
+    path: ../../common_components/media_jpeg_encoder
+    require: private
+  media_avi:
+    path: ../../common_components/media_avi
+    require: private
+  media_sdcard:
+    path: ../../common_components/media_sdcard
+    require: private

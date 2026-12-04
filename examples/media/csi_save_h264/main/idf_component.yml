@@ -1,0 +1,13 @@
+dependencies:
+  media_csi:
+    path: ../../common_components/media_csi
+    require: private
+  media_h264_encoder:
+    path: ../../common_components/media_h264_encoder
+    require: private
+  media_sdcard:
+    path: ../../common_components/media_sdcard
+    require: private
+  espressif/esp_ipa:
+    version: "2.5.0"
+    require: private

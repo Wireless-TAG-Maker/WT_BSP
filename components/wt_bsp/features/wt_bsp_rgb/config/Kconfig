@@ -1,0 +1,11 @@
+config WT_BSP_BOARD_HAS_RGB
+    bool
+
+config WT_BSP_ENABLE_RGB
+    bool "Enable RGB LED"
+    depends on WT_BSP_BOARD_HAS_RGB && SOC_RMT_SUPPORTED
+
+config WT_BSP_DEP_RGB
+    string
+    default "y" if WT_BSP_ENABLE_RGB
+    default "n"

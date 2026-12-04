@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>WT 设备管理</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+    color-scheme: dark;
+    --base: #10151e;
+    --surface: #17202c;
+    --surface-raised: #202a39;
+    --ink: #eef4fc;
+    --muted: #a7b6c8;
+    --line: #394757;
+    --amber: #ffbe7d;
+    --copper: #c4764a;
+    --cyan: #8cdeed;
+    --danger: #ffa5a3;
+    color: var(--ink);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: radial-gradient(ellipse at 88% 0, #293040 0, transparent 53%), var(--base); }
+h1, h2, p, dl, dd, ol { margin: 0; }
+button, input, select { font: inherit; }
+button, summary { cursor: pointer; }
+button:disabled { cursor: default; opacity: .64; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.shell { min-height: 100vh; }
+.sidebar {
+    min-height: 65px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 22px;
+    align-items: center;
+    padding: 0 clamp(16px, 5vw, 73px);
+    border-bottom: 1px solid #3d4756;
+    background: #101720;
+}
+.brand { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.brand-name { font-size: 14px; font-weight: 650; }
+.monogram { width: 37px; height: 29px; display: grid; place-items: center; color: #1d1a1c; background: var(--amber); font-weight: 850; clip-path: polygon(0 0, 82% 0, 100% 22%, 100% 100%, 18% 100%, 0 78%); letter-spacing: -.055em; }
+nav { display: flex; gap: 7px; align-self: stretch; }
+.nav-button { display: flex; align-items: center; gap: 8px; min-height: 46px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 0 17px; font-weight: 610; }
+.nav-button:hover { background: #1c2835; color: var(--ink); }
+.nav-button[aria-current="page"] { color: var(--amber); border-bottom-color: var(--amber); background: linear-gradient(0deg, #3c2c27 0, transparent 90%); }
+.nav-icon { width: 15px; text-align: center; font: 17px/1 system-ui, sans-serif; }
+.nav-wifi { position: relative; height: 13px; flex: 0 0 15px; background: radial-gradient(circle at 50% 85%, currentColor 1px, transparent 1.5px); }
+.nav-wifi::before, .nav-wifi::after { content: ""; position: absolute; border: 1px solid transparent; border-top-color: currentColor; border-radius: 50%; }
+.nav-wifi::before { inset: 1px 0 0; }
+.nav-wifi::after { inset: 4px 3px 0; }
+.topbar { display: flex; justify-content: flex-end; align-items: center; gap: 11px; min-width: 0; }
+.device-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 3px 8px; line-height: 1.25; }
+.topbar strong { color: #d0deec; font: 610 11px ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
+.wifi-origin { color: var(--cyan); font-size: 11px; white-space: nowrap; }
+.header-actions { display: inline-flex; align-items: center; gap: 10px; }
+main { max-width: 1300px; margin: 0 auto; padding: 35px clamp(16px, 5vw, 64px) 53px; }
+h1 { font-size: clamp(25px, 3.2vw, 36px); line-height: 1.2; margin-bottom: 18px; letter-spacing: -.035em; }
+h2 { font-size: 16px; font-weight: 685; }
+.feature {
+    position: relative;
+    isolation: isolate;
+    min-height: 335px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    padding: 36px clamp(22px, 5vw, 60px);
+    border: 1px solid #6d5549;
+    background: linear-gradient(106deg, #252b37 5%, #1c2430 44%, #141e2b 100%);
+    clip-path: polygon(0 0, calc(100% - 23px) 0, 100% 23px, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+}
+.feature::before { content: ""; position: absolute; top: 0; left: 0; width: 112px; height: 2px; background: var(--amber); }
+.feature::after { content: ""; position: absolute; top: 10px; right: -7px; width: 42px; height: 1px; background: #6d5549; transform: rotate(45deg); }
+.feature-copy { position: relative; z-index: 1; max-width: 44%; }
+.feature h1 { font-size: clamp(32px, 4vw, 55px); margin: 15px 0 11px; font-weight: 780; line-height: 1.11; letter-spacing: -.06em; }
+.feature-copy p { color: #becbda; line-height: 1.65; margin-bottom: 23px; }
+#device-art { position: absolute; right: 1%; top: 50%; transform: translateY(-50%); width: 62%; height: auto; max-height: 100%; object-fit: contain; z-index: 0; }
+.indicator { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid #7c5440; background: #2c251f; color: var(--amber); font-size: 12px; font-weight: 660; }
+.indicator::before { content: ""; width: 6px; height: 6px; background: currentColor; transform: rotate(45deg); }
+.indicator.online, .indicator.connecting { color: var(--cyan); border-color: #426871; background: #1a333c; }
+.indicator.failed { color: var(--danger); border-color: #895b5c; background: #39282e; }
+.home-grid { margin-top: 17px; display: grid; grid-template: "topology hardware" auto "network hardware" auto / minmax(0, 1fr) minmax(0, 1fr); align-items: start; align-content: start; gap: 16px; }
+.topology-card { grid-area: topology; }
+.hardware-card { grid-area: hardware; }
+.network-card { grid-area: network; }
+.data-card { min-width: 0; background: #18212f; border: 1px solid var(--line); }
+.data-card h2 { padding: 12px 17px; border-bottom: 1px solid var(--line); }
+.topology { padding: 17px 14px 17px; list-style: none; display: grid; grid-template-columns: 1fr .23fr 1.15fr .23fr 1fr; align-items: start; }
+.node { min-width: 0; text-align: center; }
+.node-frame { width: 48px; height: 48px; border: 1px solid #4b6772; color: var(--cyan); display: grid; place-items: center; margin: 0 auto 7px; background: #233745; clip-path: polygon(0 0, 88% 0, 100% 12%, 100% 100%, 12% 100%, 0 88%); }
+.node.device .node-frame { color: var(--amber); border-color: #845d4b; background: #3b2e30; }
+.node.offline .node-frame { color: #a8b8c7; border-color: #5b6674; background: #242c38; }
+.node strong { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.node small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+.glyph { width: 32px; height: 32px; display: block; position: relative; }
+.glyph::before, .glyph::after, .glyph i { content: ""; position: absolute; display: block; }
+.terminal::before { inset: 3px 3px 10px; border: 2px solid currentColor; border-radius: 2px; }
+.terminal::after { height: 2px; width: 22px; left: 5px; bottom: 6px; background: currentColor; }
+.board::before { inset: 5px 3px; border: 2px solid currentColor; border-radius: 3px; }
+.board::after { width: 8px; height: 8px; border: 1.5px solid currentColor; top: 10px; left: 9px; }
+.board i { width: 2px; height: 2px; left: 21px; top: 12px; background: currentColor; box-shadow: 0 4px currentColor, 0 8px currentColor; }
+.wifi::before, .wifi::after { border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; }
+.wifi::before { width: 28px; height: 26px; left: 0; top: 8px; }
+.wifi::after { width: 16px; height: 15px; left: 6px; top: 14px; }
+.wifi i { width: 4px; height: 4px; background: currentColor; top: 22px; left: 14px; border-radius: 50%; }
+.line { border-top: 1px solid #82bacc; margin: 24px -5px 0; }
+.line.disconnected { border-top: 1px dashed #738196; }
+.overview dl div { display: grid; grid-template-columns: minmax(100px, 32%) minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 7px 17px; }
+.overview .primary-address { background: #202d3d; }
+.overview dl div + div { border-top: 1px solid #303c4a; }
+.overview dt { color: var(--muted); }
+.overview dd { font-weight: 630; overflow-wrap: anywhere; }
+.overview .management { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.overview .copy-address { min-height: 25px; padding: 2px 7px; font-size: 11px; }
+.overview .copy-result { padding: 0 17px 8px; color: var(--cyan); font-size: 12px; }
+.address { font: 610 13px ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--cyan); }
+.mac { font: 540 13px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.firmware-info { padding-block: 12px; }
+.settings-form > .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
+.settings-form .field:first-child { margin-top: 10px; }
+.settings-form .field .note { line-height: 1.45; }
+.settings-form .full-width { grid-column: 1 / -1; }
+.admin-switch { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 50px; padding-bottom: 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.admin-switch strong { display: block; margin-bottom: 3px; font-size: 13px; }
+.admin-switch .note { display: block; }
+.admin-switch input { appearance: none; position: relative; width: 46px; min-height: 0; height: 27px; flex: 0 0 46px; margin: 0; padding: 0; border-radius: 18px; background: #323e50; cursor: pointer; }
+.admin-switch input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #d0dbe7; }
+.admin-switch input:checked { border-color: #8cdeed; background: #285d6a; }
+.admin-switch input:checked::before { transform: translateX(19px); background: var(--cyan); }
+.admin-switch input:disabled { opacity: .55; cursor: default; }
+.login-card { max-width: 440px; margin: 35px auto 0; padding: 23px; }
+.login-card h1 { font-size: 25px; margin-bottom: 8px; }
+.settings { background: #171f2b; border: 1px solid var(--line); }
+.settings details + details { border-top: 1px solid var(--line); }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.settings summary { min-height: 52px; display: flex; align-items: center; gap: 14px; padding: 11px 20px; background: #1c2633; }
+.settings summary:hover { background: #263343; }
+.settings summary strong { flex: 1; font-weight: 680; }
+.settings details[open] > summary { border-bottom: 1px solid #45505c; box-shadow: inset 2px 0 var(--copper); }
+.summary-value { color: var(--muted); font-size: 12px; }
+summary::after { content: ""; flex: 0 0 7px; height: 7px; border-top: 1.5px solid #a3bacd; border-right: 1.5px solid #a3bacd; transform: rotate(45deg); margin-right: 4px; }
+details[open] > summary::after { transform: rotate(135deg); }
+.settings-content { max-width: 650px; margin: 0 auto; padding: 22px 22px 27px; }
+.inline-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.inline-heading p { color: var(--muted); font-size: 12px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 37px; border: 1px solid #516176; border-radius: 3px; background: #263240; padding: 0 13px; color: var(--ink); font-weight: 630; white-space: nowrap; }
+.button:hover { background: #344253; }
+.button.primary { background: #ffc38c; border-color: #ffc38c; color: #22190f; }
+.button.primary:hover { background: #ffcfaa; }
+.feature .button.primary { min-height: 44px; padding: 0 17px; }
+.button.danger { color: var(--danger); border-color: #855453; background: #342829; }
+.button.danger:hover, .button.danger-solid:hover { background: #513134; color: #fff; }
+.button.danger-solid { background: #713c43; border-color: #ab6868; color: #fff; }
+.ap-table { border: 1px solid var(--line); }
+.ap-columns, .network { display: grid; grid-template-columns: minmax(0, 1fr) 65px 96px; gap: 9px; align-items: center; text-align: left; }
+.ap-columns { background: #273443; color: #bdcbd9; padding: 6px 12px; font-size: 11px; }
+.ap-columns span:last-child { text-align: right; }
+.network { width: 100%; min-height: 42px; background: #1b2532; color: var(--ink); border: 0; border-bottom: 1px solid #344153; padding: 5px 12px; }
+.network:last-child { border-bottom: 0; }
+.network:hover { background: #293747; }
+.network[aria-pressed="true"] { background: #263646; box-shadow: inset 2px 0 var(--cyan); }
+.ap-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.radio { flex: 0 0 13px; height: 13px; border: 1.5px solid #8c9cae; border-radius: 50%; }
+.network[aria-pressed="true"] .radio { border-color: var(--cyan); box-shadow: inset 0 0 0 2px #263646; background: var(--cyan); }
+.ap-ident { min-width: 0; }
+.ap-ident strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-ident small { display: block; color: var(--muted); font-size: 11px; }
+.security-inline { display: none; }
+.security, .signal { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.signal { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-variant-numeric: tabular-nums; }
+.bars { display: inline-flex; gap: 2px; height: 14px; align-items: end; }
+.bars i { width: 3px; display: block; background: #596c7e; }
+.bars i.on { background: #83cddc; }
+.scan-report { margin: 5px 0 13px; color: var(--muted); font-size: 12px; }
+#form-card { border-top: 1px solid var(--line); margin-top: 11px; padding-top: 12px; scroll-margin-top: 15px; }
+.field { display: grid; gap: 5px; margin-top: 10px; }
+.field label { font-size: 13px; font-weight: 630; }
+.inline-label { display: flex; justify-content: space-between; align-items: center; }
+input, select { min-height: 39px; width: 100%; background: #202c39; border: 1px solid #526276; border-radius: 3px; color: var(--ink); padding: 6px 10px; }
+input[readonly] { background: #252f3b; }
+input::placeholder { color: #a5b5c7; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 9px 13px; align-items: center; margin-top: 15px; }
+.text-button { border: 0; background: none; color: var(--cyan); font-size: 12px; font-weight: 640; padding: 3px 0; }
+.text-button:hover { text-decoration: underline; }
+.password-box { position: relative; }
+.password-box input { padding-right: 58px; }
+.password-box button { position: absolute; right: 10px; top: 3px; bottom: 3px; }
+.form-note, .note { font-size: 12px; color: var(--muted); }
+.feedback, .callout { padding: 9px 11px; background: #233947; color: #b5dfed; font-size: 13px; margin-top: 10px; overflow-wrap: anywhere; }
+.feedback.error { color: var(--danger); background: #3c292e; }
+.callout { margin: 0 0 11px; color: #ffe0bc; background: #382d27; border-left: 2px solid var(--copper); }
+.saved-list { padding: 0; list-style: none; }
+.saved-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 0; min-height: 42px; }
+.saved-list li strong { overflow-wrap: anywhere; }
+.saved-list li span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.saved-list li .online-text { color: var(--cyan); font-weight: 700; }
+#saved .button { margin-top: 13px; }
+dialog { border: 1px solid #627185; border-radius: 5px; width: min(420px, calc(100% - 30px)); padding: 19px; background: #222c3a; color: var(--ink); }
+dialog::backdrop { background: #070b15ba; }
+dialog h2 { margin: 0 0 8px; }
+dialog p { color: var(--muted); margin-bottom: 9px; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 17px 0 0; }
+@media (max-width: 780px) {
+    .sidebar { grid-template-columns: 1fr auto; gap: 0 10px; padding-inline: 15px; }
+    .topbar { grid-column: 1 / -1; justify-content: space-between; min-height: 34px; border-top: 1px solid #3d4756; }
+    .nav-button { padding-inline: 9px; }
+    .feature-copy { max-width: 53%; }
+    #device-art { right: -6%; width: 70%; }
+    .home-grid { grid-template: "topology" "network" "hardware" / minmax(0, 1fr); }
+}
+@media (max-width: 510px) {
+    .sidebar { min-height: 54px; grid-template-columns: auto 1fr; gap: 0 7px; padding-inline: 10px; }
+    .brand-name { display: none; }
+    nav { gap: 2px; justify-content: center; }
+    .nav-button { min-height: 44px; gap: 4px; padding-inline: 6px; font-size: 12px; }
+    .nav-icon { font-size: 14px; }
+    .header-actions { gap: 6px; }
+    .settings-form > .form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .settings-form .form-actions > .button, .login-card .form-actions > .button { width: 100%; }
+    .button, .overview .copy-address { min-height: 44px; }
+    input, select { min-height: 44px; font-size: 16px; }
+    main { padding: 16px 12px 28px; }
+    .feature { min-height: 400px; align-items: flex-end; padding: 18px; }
+    .feature-copy { max-width: 100%; }
+    .feature h1 { margin: 10px 0 6px; }
+    .feature-copy p { margin-bottom: 11px; }
+    #device-art { width: min(113%, 520px); max-height: 250px; top: 0; right: -6%; transform: none; }
+    .topology { padding: 13px 7px; grid-template-columns: 1fr .1fr 1.09fr .1fr 1fr; }
+    .node-frame { width: 40px; height: 40px; }
+    .line { margin: 20px -2px 0; }
+    .settings summary { min-height: 48px; padding: 9px 12px; }
+    .settings-content { padding: 13px 11px 18px; }
+    .ap-columns, .network { grid-template-columns: minmax(0, 1fr) 80px; padding-inline: 8px; }
+    .ap-columns span:nth-child(2), .security { display: none; }
+    .security-inline { display: inline; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+    <aside class="sidebar">
+        <div class="brand"><span class="monogram">WT</span><span class="brand-name">设备管理</span></div>
+        <nav id="main-nav" aria-label="设备管理">
+            <button class="nav-button" id="nav-home" type="button" aria-current="page" aria-controls="home"><span class="nav-icon" aria-hidden="true">⌂</span>主页</button>
+            <button class="nav-button" id="nav-setup" type="button" aria-controls="setup"><span class="nav-icon nav-wifi" aria-hidden="true"></span>Wi-Fi</button>
+            <button class="nav-button" id="nav-system" type="button" aria-controls="system"><span class="nav-icon" aria-hidden="true">⚙</span>系统</button>
+        </nav>
+        <header class="topbar">
+            <div class="device-meta"><strong id="device-model">—</strong><span class="wifi-origin" id="wifi-origin">—</span></div>
+            <div class="header-actions">
+
+                <button class="text-button" id="logout" type="button" hidden>退出登录</button>
+            </div>
+        </header>
+    </aside>
+    <div>
+        <main>
+            <p class="feedback" id="service-status" role="status" hidden></p>
+            <section id="home" aria-labelledby="home-title">
+                <div class="feature">
+                    <div class="feature-copy">
+                        <span class="indicator" id="connection-state" role="status">配网热点已开启</span>
+                        <h1 id="home-title">无线配网</h1>
+                        <p id="home-subtitle">选择附近的 Wi-Fi，让设备接入局域网。</p>
+                        <button class="button primary" id="home-setup" type="button" disabled>开始配网 <span aria-hidden="true">→</span></button>
+                    </div>
+                    <canvas id="device-art" width="700" height="360" aria-hidden="true"></canvas>
+                </div>
+                <div class="home-grid">
+                    <section class="data-card topology-card" aria-labelledby="topology-title">
+                        <h2 id="topology-title">连接链路</h2>
+                    <ol class="topology">
+                        <li class="node">
+                            <div class="node-frame" aria-hidden="true"><span class="glyph terminal"></span></div>
+                            <strong>管理终端</strong><small id="topology-client">通过配网热点访问</small>
+                        </li>
+                        <li class="line" aria-hidden="true"></li>
+                        <li class="node device">
+                            <div class="node-frame" aria-hidden="true"><span class="glyph board"><i></i></span></div>
+                            <strong id="topology-model">—</strong><small id="topology-device">—</small>
+                        </li>
+                        <li class="line disconnected" id="topology-link" aria-hidden="true"></li>
+                        <li class="node offline" id="topology-network">
+                            <div class="node-frame" aria-hidden="true"><span class="glyph wifi"><i></i></span></div>
+                            <strong>上级 Wi-Fi</strong><small id="topology-peer">未连接</small>
+                        </li>
+                    </ol>
+                    </section>
+                    <section class="data-card overview network-card" aria-labelledby="overview-title">
+                        <h2 id="overview-title">网络参数</h2>
+                        <dl>
+                            <div><dt id="network-label">热点名称</dt><dd id="network-name">—</dd></div>
+                            <div class="primary-address">
+                                <dt>配网地址</dt>
+                                <dd class="management">
+                                    <span class="address" id="management-ip">—</span>
+                                    <button class="button copy-address" id="copy-address" type="button">复制地址</button>
+                                </dd>
+                            </div>
+                            <div><dt>本机 STA MAC</dt><dd class="mac" id="sta-mac"></dd></div>
+                            <div><dt>本机热点 MAC</dt><dd class="mac" id="softap-mac"></dd></div>
+                            <div><dt>Wi-Fi 模式</dt><dd id="wifi-mode"></dd></div>
+                            <div><dt>信道</dt><dd id="wifi-channel"></dd></div>
+                            <div><dt>安全模式</dt><dd id="wifi-security"></dd></div>
+                            <div data-sta-only hidden><dt>协商协议</dt><dd id="negotiated-phy">—</dd></div>
+                            <div id="signal-row" data-sta-only hidden><dt>信号强度</dt><dd id="current-rssi">—</dd></div>
+                            <div data-sta-only hidden><dt>上级 AP BSSID</dt><dd class="mac" id="current-bssid">—</dd></div>
+                            <div id="hotspot-client-row"><dt>热点接入设备</dt><dd id="hotspot-client-count">—</dd></div>
+                            <div><dt>子网掩码</dt><dd class="mac" id="network-mask"></dd></div>
+                            <div data-sta-only hidden><dt>默认网关</dt><dd class="mac" id="default-gateway"></dd></div>
+                            <div data-sta-only hidden><dt>主 DNS</dt><dd class="mac" id="primary-dns"></dd></div>
+                        </dl>
+                        <p class="copy-result" id="copy-result" role="status" hidden></p>
+                    </section>
+                    <section class="data-card overview hardware-card" aria-labelledby="hardware-title">
+                        <h2 id="hardware-title">设备与运行状态</h2>
+                        <dl>
+                            <div><dt>设备名称</dt><dd id="device-name-display"></dd></div>
+                            <div><dt>板卡版本</dt><dd id="board-revision"></dd></div>
+                            <div><dt>主控芯片</dt><dd id="chip-revision"></dd></div>
+                            <div><dt>CPU 配置</dt><dd id="cpu-configuration"></dd></div>
+                            <div id="radio-row" hidden><dt>Wi-Fi 协处理器</dt><dd>ESP32-C61 · SDIO</dd></div>
+                            <div><dt>Flash 容量</dt><dd id="flash-size"></dd></div>
+                            <div><dt>PSRAM</dt><dd id="psram-status"></dd></div>
+                            <div><dt>配置存储</dt><dd id="storage-mode">NVS</dd></div>
+                            <div id="storage-file-row" hidden><dt>配置文件路径</dt><dd class="mac" id="storage-file"></dd></div>
+                            <div><dt>内部堆可用</dt><dd id="internal-heap"></dd></div>
+                            <div><dt>主控片上温度</dt><dd id="chip-temperature"></dd></div>
+                            <div><dt>运行时长</dt><dd id="uptime"></dd></div>
+                            <div><dt>上次复位原因</dt><dd id="reset-reason"></dd></div>
+                            <div><dt>配网按键 IO</dt><dd id="reset-io"></dd></div>
+                            <div><dt>进入配网长按时长</dt><dd id="reset-hold-display"></dd></div>
+                        </dl>
+                    </section>
+                </div>
+            </section>
+            <section id="setup" aria-labelledby="setup-title" hidden>
+                <h1 id="setup-title">Wi-Fi 设置</h1>
+                <div class="settings">
+                    <details id="connect-panel" open>
+                        <summary><strong>无线配网</strong><span class="summary-value" id="wifi-menu-state">配网热点已开启</span></summary>
+                        <div class="settings-content">
+                            <div id="setup-panels">
+                                <div class="inline-heading"><div><h2>附近的 Wi-Fi</h2><p>按信号强度排序</p></div><button class="button" id="scan" type="button"><span aria-hidden="true">↻</span>重新扫描</button></div>
+                                <div class="ap-table">
+                                    <div class="ap-columns" aria-hidden="true"><span>网络名称</span><span>加密</span><span>信号强度</span></div>
+                                    <div id="aps" aria-label="扫描结果"></div>
+                                </div>
+                                <p class="scan-report" id="scan-report" role="status"></p>
+                                <div id="form-card">
+                                    <h2>连接 Wi-Fi</h2>
+                                    <form id="join-form">
+                                        <div class="field">
+                                            <div class="inline-label"><label for="ssid">网络名称</label><button class="text-button" id="manual" type="button">手动输入</button></div>
+                                            <input id="ssid" type="text" maxlength="32" autocomplete="off" readonly required>
+                                        </div>
+                                        <div class="field" id="manual-security" hidden>
+                                            <label for="encryption">加密方式</label>
+                                            <select id="encryption"><option value="secure">WPA2 / WPA3</option><option value="open">开放网络</option></select>
+                                        </div>
+                                        <div class="field" id="password-field">
+                                            <label for="password">Wi-Fi 密码</label>
+                                            <div class="password-box">
+                                                <input id="password" type="password" placeholder="输入所选网络的密码" maxlength="64" autocomplete="off" >
+                                                <button class="text-button" id="reveal" type="button" aria-pressed="false">显示</button>
+                                            </div>
+                                        </div>
+                                        <div class="form-actions"><button class="button primary" id="join" type="submit">连接并保存</button></div>
+                                        <p class="feedback" id="join-result" role="status" hidden></p>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <details id="saved-panel" open>
+                        <summary><strong>已保存网络</strong><span class="summary-value" id="saved-count"></span></summary>
+                        <div class="settings-content" id="saved">
+                            <ul class="saved-list" id="saved-list"></ul>
+                            <p class="note" id="saved-empty" hidden>还没有保存的网络。</p>
+                            <button class="button" id="saved-add" type="button">添加 Wi-Fi</button>
+                        </div>
+                    </details>
+                </div>
+            </section>
+            <section id="system" aria-labelledby="system-title" hidden>
+                <h1 id="system-title">系统</h1>
+                <div class="settings">
+                    <details id="system-info" open>
+                        <summary><strong>软件信息</strong><span class="summary-value" id="firmware-summary"></span></summary>
+                        <div class="settings-content firmware-info overview">
+                            <dl>
+                                <div><dt>固件名称</dt><dd id="firmware-name"></dd></div>
+                                <div><dt>软件版本</dt><dd id="firmware-version"></dd></div>
+                                <div><dt>ESP-IDF 版本</dt><dd id="idf-version"></dd></div>
+                                <div><dt>构建时间</dt><dd id="build-time"></dd></div>
+                                <div id="hosted-version-row" hidden><dt>ESP-Hosted 组件</dt><dd id="hosted-version"></dd></div>
+                                <div id="radio-firmware-row" hidden><dt>C61 从机固件</dt><dd id="radio-firmware"></dd></div>
+                            </dl>
+                        </div>
+                    </details>
+                    <details id="system-settings" open>
+                        <summary><strong>设备与配网设置</strong></summary>
+                        <form class="settings-content settings-form" id="device-settings">
+                            <div class="form-grid">
+                                <div class="field full-width">
+                                    <label for="settings-device-name">设备名称</label>
+                                    <input id="settings-device-name" name="device-name" type="text" maxlength="32" autocomplete="off" required>
+                                    <p class="note">用于局域网识别，支持英文字母、数字和连字符。</p>
+                                </div>
+                                <div class="field">
+                                    <label for="settings-hotspot">配网热点名称</label>
+                                    <input id="settings-hotspot" name="hotspot-name" type="text" maxlength="32" autocomplete="off" required>
+                                </div>
+                                <div class="field">
+                                    <label for="settings-hotspot-password">配网热点密码</label>
+                                    <input id="settings-hotspot-password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="留空保留原密码">
+                                </div>
+                                <div class="field">
+                                    <label for="settings-retries">自动连接次数</label>
+                                    <input id="settings-retries" type="number" min="1" max="255" step="1" inputmode="numeric" required>
+                                </div>
+                                <div class="field">
+                                    <label for="settings-timeout">单次连接超时（秒）</label>
+                                    <input id="settings-timeout" type="number" min="1" max="255" step="1" inputmode="numeric" required>
+                                </div>
+                                <div class="field">
+                                    <label for="settings-storage">配置存储</label>
+                                    <select id="settings-storage">
+                                        <option value="nvs">NVS</option>
+                                        <option value="fs">文件系统（FS）</option>
+                                    </select>
+                                </div>
+                                <div class="field" id="settings-storage-path-row" hidden>
+                                    <label for="settings-storage-path">配置文件路径</label>
+                                    <input id="settings-storage-path" type="text" readonly>
+                                </div>
+                                <p class="feedback full-width" id="storage-check-result" role="status" hidden></p>
+                                <div class="field full-width">
+                                    <label for="settings-reset-hold">进入配网的长按时长（秒）</label>
+                                    <input id="settings-reset-hold" type="number" min="1" max="255" step="1" inputmode="numeric" required>
+                                    <p class="note" id="settings-reset-note"></p>
+                                </div>
+                            </div>
+                            <div class="form-actions"><button class="button primary" id="save-device-settings" type="submit">保存设置</button></div>
+                            <p class="feedback" id="device-settings-result" role="status" hidden></p>
+                        </form>
+                    </details>
+                    <details id="system-admin" open>
+                        <summary><strong>管理员密码</strong><span class="summary-value" id="admin-state">未启用</span></summary>
+                        <div class="settings-content">
+                            <label class="admin-switch">
+                                <span>
+                                    <strong>启用登录保护</strong>
+                                    <span class="note" id="admin-description">请先保存管理员密码，再开启登录保护。</span>
+                                </span>
+                                <input id="admin-switch" type="checkbox" role="switch" aria-label="启用登录保护" aria-describedby="admin-description" disabled>
+                            </label>
+                            <form class="settings-form" id="admin-settings">
+                                <div class="form-grid">
+                                    <div class="field full-width" id="admin-current-row" hidden>
+                                        <label for="admin-current">当前密码</label>
+                                        <input id="admin-current" type="password" autocomplete="current-password">
+                                    </div>
+                                    <div class="field">
+                                        <label for="admin-password">新密码</label>
+                                        <input id="admin-password" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+                                    </div>
+                                    <div class="field">
+                                        <label for="admin-confirm">确认密码</label>
+                                        <input id="admin-confirm" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+                                    </div>
+                                </div>
+                                <div class="form-actions"><button class="button primary" id="save-admin" type="submit">保存密码</button></div>
+                            </form>
+                            <p class="feedback" id="admin-result" role="status" hidden></p>
+                        </div>
+                    </details>
+                    <details id="system-restart" open>
+                        <summary><strong>重启设备</strong></summary>
+                        <div class="settings-content">
+                            <p class="note">重启后会尝试连接已保存的 Wi-Fi。系统设置会保留。</p>
+                            <div class="form-actions"><button class="button" id="restart" type="button">重启设备</button></div>
+                        </div>
+                    </details>
+                    <details id="system-reset" open>
+                        <summary><strong>清除 Wi-Fi 凭据</strong></summary>
+                        <div class="settings-content">
+                            <p class="callout">设备会清除全部 Wi-Fi 凭据，并在重启后开启配网热点。其他设置会保留。</p>
+                            <button class="button danger" id="reset" type="button">清除 Wi-Fi 凭据</button>
+                        </div>
+                    </details>
+                </div>
+            </section>
+            <section class="data-card login-card" id="login" aria-labelledby="login-title" hidden>
+                <h1 id="login-title">管理员登录</h1>
+                <p class="note">输入已设置的管理员密码以访问管理页面。</p>
+                <form id="login-form">
+                    <div class="field">
+                        <label for="login-password">管理员密码</label>
+                        <input id="login-password" type="password" autocomplete="current-password" required>
+                    </div>
+                    <div class="form-actions"><button class="button primary" id="login-submit" type="submit">登录</button></div>
+                    <p class="feedback" id="login-result" role="status" hidden></p>
+                </form>
+            </section>
+        </main>
+    </div>
+</div>
+<dialog id="replace-dialog" aria-labelledby="replace-title">
+    <h2 id="replace-title">选择要替换的网络</h2>
+    <p>已保存 5 组网络。新网络连接成功后，才会替换选中的记录。</p>
+    <label for="replace-select" class="field">要替换的记录</label>
+    <select id="replace-select"></select>
+    <menu><button class="button" type="button" data-cancel="replace-dialog" autofocus>取消</button><button class="button primary" id="replace-confirm" type="button">连接并替换</button></menu>
+</dialog>
+<dialog id="restart-dialog" aria-labelledby="restart-title">
+    <h2 id="restart-title">重启设备？</h2>
+    <p>设备将重新启动并尝试连接已保存的 Wi-Fi。联网后配网页关闭。系统设置会保留。</p>
+    <menu><button class="button" type="button" data-cancel="restart-dialog" autofocus>取消</button><button class="button primary" id="restart-confirm" type="button">确认重启</button></menu>
+</dialog>
+<dialog id="reset-dialog" aria-labelledby="reset-title">
+    <h2 id="reset-title">清除 Wi-Fi 凭据？</h2>
+    <p>设备会清除全部 Wi-Fi 凭据，并在重启后开启 <span id="reset-hotspot"></span> 配网热点。</p>
+    <menu><button class="button" type="button" data-cancel="reset-dialog" autofocus>取消</button><button class="button danger-solid" id="reset-confirm" type="button">确认清除并重启</button></menu>
+</dialog>
+<script>
+"use strict";
+
+
+const field = id => document.getElementById(id);
+const number = id => field(id).valueAsNumber;
+const value = id => field(id).value;
+const fallback = "—";
+const def = v => v ?? fallback;
+
+let snapshot;
+let view = "home";
+let accessPoints = [];
+let records = [];
+let selected;
+let manual = false;
+let replacement;
+let storageCheckId = 0;
+let storageChecking = false;
+let requestInFlight = false;
+let pollInFlight = false;
+let lastFormSettings;
+let lastNetworks;
+let lastScan;
+let joining = false;
+let changingStorage = false;
+
+async function api(action, args = {}) {
+    const response = await fetch(action ? "/api/action" : "/api/status", action ? {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...args }),
+        cache: "no-store"
+    } : { cache: "no-store" });
+    const result = await response.json();
+    if (response.status === 401 && result.auth_required) {
+        applyStatus({ auth_required: true });
+    }
+    if (!response.ok) {
+        const error = new Error(result.message || "请求失败（" + response.status + "）。");
+        if (result.storageUnavailable) {
+            snapshot = undefined;
+            renderView();
+            error.storageUnavailable = true;
+            showFeedback(error.message, "error", "service-status");
+        }
+        throw error;
+    }
+    return result;
+}
+
+function showView(nextView, panel = "") {
+    if (view !== nextView) {
+        window.scrollTo(0, 0);
+    }
+    view = nextView;
+    if (panel) {
+        field(panel).open = true;
+    }
+    renderView();
+}
+
+function renderView() {
+    const locked = snapshot?.auth_required === true;
+    const ready = snapshot && !locked;
+    field("main-nav").hidden = !ready;
+    field("login").hidden = !locked;
+    field("logout").hidden = !ready || !snapshot.settings.adminProtection;
+    for (const name of ["home", "setup", "system"]) {
+        const active = !!ready && name === view;
+        field(name).hidden = !active;
+        const button = field("nav-" + name);
+        if (active) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
+    }
+}
+
+function applyStatus(data) {
+    const prior = snapshot;
+    snapshot = data;
+    const restarting = data.phase === "restarting";
+    if (restarting) {
+        view = "home";
+    }
+    renderView();
+    if (data.auth_required) {
+        if (!prior?.auth_required) {
+            field("login-password").focus({ preventScroll: true });
+        }
+        return;
+    }
+
+    const scanKey = JSON.stringify(data.scan || []);
+    const networkKey = [JSON.stringify(data.networks || []), data.network.ssid, data.phase, scanKey].join("|");
+    if (scanKey !== lastScan) {
+        lastScan = scanKey;
+        accessPoints = data.scan || [];
+        selected = accessPoints.find(ap => ap.id === selected?.id) || accessPoints[0];
+        if (!selected) {
+            manual = true;
+        }
+        renderAps();
+        syncForm(false);
+    }
+    if (networkKey !== lastNetworks) {
+        lastNetworks = networkKey;
+        records = data.networks || [];
+        renderSaved();
+    }
+    field("scan").disabled = data.scanning || data.phase === "connecting" || restarting;
+    field("scan-report").textContent = data.scanning ? "正在扫描附近网络…" :
+        accessPoints.length ? "找到 " + accessPoints.length + " 个接入点" : "暂未扫描到接入点，可手动输入。";
+    if (joining && (restarting || data.error)) {
+        joining = false;
+        if (!restarting) {
+            showFeedback(data.error, "error");
+        }
+    }
+
+    const settingsKey = JSON.stringify(data.settings) + data.storagePath;
+    if (settingsKey !== lastFormSettings) {
+        lastFormSettings = settingsKey;
+        syncSettings(data.settings);
+    }
+    renderStatus(data);
+}
+
+function renderStatus(data) {
+    const { device, firmware, network, settings, phase, error } = data;
+    const connected = phase === "online";
+    const connecting = phase === "connecting";
+    const restarting = phase === "restarting";
+    const bootHint = device.resetPin >= 0
+        ? "需要再次配网时，请按住 BOOT " + settings.resetHold + " 秒。"
+        : "";
+    let state = "配网热点已开启";
+    let description = "选择附近的 Wi-Fi，让设备接入局域网。";
+    let action = "开始配网";
+    if (restarting) {
+        state = "设备即将重启";
+        description = records.length
+            ? "网络已保存。设备联网后会关闭配网页。" + bootHint
+            : "Wi-Fi 凭据已清除。设备重启后，请重新连接「" + settings.hotspot + "」并打开配网页。";
+        action = "等待重启";
+    } else if (connected) {
+        state = "已连接局域网";
+        description = "设备已接入 Wi-Fi。" + bootHint;
+        action = "已连接";
+    } else if (connecting || phase === "starting") {
+        state = "正在连接 Wi-Fi";
+        description = "正在尝试连接无线网络。";
+        action = "查看配网";
+    } else if (error) {
+        state = "操作失败";
+        description = error;
+        action = "重新配网";
+    }
+
+    field("connection-state").textContent = state;
+    field("connection-state").classList.toggle("online", connected);
+    field("connection-state").classList.toggle("connecting", connecting || restarting);
+    field("connection-state").classList.toggle("failed", !!error);
+    field("home-title").textContent = connected ? "网络总览" : "无线配网";
+    field("home-subtitle").textContent = description;
+    field("home-setup").textContent = action;
+    field("home-setup").disabled = restarting || connected;
+    field("wifi-menu-state").textContent = state;
+
+    const values = {
+        "network-label": connected ? "已连接 Wi-Fi" : "热点名称",
+        "network-name": connected ? network.ssid : network.hotspot || settings.hotspot,
+        "wifi-mode": network.mode,
+        "wifi-channel": network.channel ? "信道 " + network.channel : undefined,
+        "wifi-security": network.security,
+        "negotiated-phy": network.phy,
+        "current-rssi": network.rssi === undefined ? undefined : network.rssi + " dBm",
+        "current-bssid": network.bssid,
+        "network-mask": network.mask,
+        "default-gateway": network.gateway,
+        "primary-dns": network.dns,
+        "management-ip": network.address,
+        "topology-device": network.address,
+        "topology-peer": connected ? network.ssid : connecting ? "连接中" : "未连接",
+        "topology-client": restarting ? "设备即将重启" : "通过配网热点访问",
+        "hotspot-client-count": network.apClients === undefined ? undefined : network.apClients + " 台",
+        "sta-mac": network.staMac,
+        "softap-mac": network.apMac,
+        "board-revision": device.boardVersion,
+        "chip-revision": device.chip,
+        "cpu-configuration": device.cpu,
+        "flash-size": device.flash,
+        "psram-status": device.psram,
+        "internal-heap": device.heap,
+        "chip-temperature": device.temperature,
+        "reset-reason": device.resetReason,
+        "uptime": formatUptime(device.uptime),
+        "firmware-name": firmware.name,
+        "firmware-version": firmware.version,
+        "firmware-summary": firmware.version,
+        "idf-version": firmware.idf,
+        "build-time": firmware.builtAt,
+        "hosted-version": firmware.hostedVersion,
+        "radio-firmware": firmware.radioFirmware,
+        "device-model": device.model,
+        "topology-model": device.model,
+        "wifi-origin": device.wifiOrigin
+    };
+    for (const [id, content] of Object.entries(values)) {
+        field(id).textContent = def(content);
+    }
+    for (const row of document.querySelectorAll("[data-sta-only]")) {
+        row.hidden = !connected;
+    }
+    field("radio-row").hidden = !device.hosted;
+    field("hosted-version-row").hidden = !firmware.hostedVersion;
+    field("radio-firmware-row").hidden = !firmware.radioFirmware;
+    field("hotspot-client-row").hidden = connected;
+    field("topology-network").classList.toggle("offline", !connected);
+    field("topology-link").classList.toggle("disconnected", !connected);
+    field("setup-panels").hidden = connected || restarting;
+    field("saved-add").disabled = connected || restarting;
+    field("copy-address").disabled = connected || restarting;
+    field("join").disabled = connecting || joining || requestInFlight || restarting;
+}
+
+function formatUptime(seconds) {
+    if (seconds === undefined) {
+        return fallback;
+    }
+    const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+    return time.map(part => String(part).padStart(2, "0")).join(":");
+}
+
+function syncSettings(settings) {
+    field("device-name-display").textContent = settings.name;
+    const resetPin = snapshot.device.resetPin;
+    field("reset-io").textContent = resetPin >= 0 ? "BOOT · GPIO" + resetPin : "未接入";
+    field("reset-hold-display").textContent = settings.resetHold + " 秒";
+    field("reset-hotspot").textContent = settings.hotspot;
+
+    field("settings-device-name").value = settings.name;
+    field("settings-hotspot").value = settings.hotspot;
+    field("settings-retries").value = settings.retries;
+    field("settings-timeout").value = settings.timeout;
+    field("settings-reset-hold").value = settings.resetHold;
+    field("settings-reset-note").textContent = resetPin >= 0 ?
+        "按住 BOOT（GPIO" + resetPin + "）达到设置时长，设备重启进入配网并保留 Wi-Fi 凭据。" : "设备未接入配网按键。";
+
+    const filesystem = settings.storage === "fs";
+    field("storage-mode").textContent = filesystem ? "文件系统（FS）" : "NVS";
+    field("storage-file-row").hidden = !filesystem;
+    field("storage-file").textContent = snapshot.storagePath || fallback;
+    field("settings-storage").value = settings.storage;
+    field("settings-storage-path").value = snapshot.storagePath || "";
+    renderStorageOption();
+
+    field("admin-state").textContent = settings.adminProtection ? "已启用" : "未启用";
+    field("admin-description").textContent = settings.adminProtection ?
+        "退出登录后需要输入管理员密码。" : settings.adminConfigured ?
+        "密码已设置，开启后需要登录才能访问管理页面。" : "请先保存管理员密码，再开启登录保护。";
+    field("admin-switch").disabled = !settings.adminConfigured;
+    field("admin-switch").checked = settings.adminProtection;
+    field("admin-current-row").hidden = !settings.adminConfigured;
+    field("admin-current").required = settings.adminConfigured;
+    field("save-admin").textContent = settings.adminConfigured ? "更新密码" : "保存密码";
+}
+
+async function refresh() {
+    if (pollInFlight || requestInFlight) {
+        return;
+    }
+    pollInFlight = true;
+    try {
+        applyStatus(await api());
+        showFeedback("", "", "service-status");
+    } catch (error) {
+        if (!snapshot?.auth_required && !error.storageUnavailable) {
+            if (snapshot?.phase === "restarting") {
+                showFeedback("设备正在重启，配网页暂时断开。", "", "service-status");
+            } else {
+                showFeedback("设备暂不可达。请确认已连接配网热点。", "error", "service-status");
+            }
+        }
+    } finally {
+        pollInFlight = false;
+    }
+}
+
+async function submit(action, args, output, success) {
+    if (requestInFlight) {
+        return false;
+    }
+    requestInFlight = true;
+    try {
+        await api(action, args);
+        showFeedback(success || "", "success", output);
+        return true;
+    } catch (error) {
+        showFeedback(error.message, "error", output);
+        return false;
+    } finally {
+        requestInFlight = false;
+        refresh();
+    }
+}
+
+function renderStorageOption() {
+    field("settings-storage-path-row").hidden = value("settings-storage") !== "fs";
+}
+
+async function checkStorageOption() {
+    const id = ++storageCheckId;
+    const selectedFilesystem = value("settings-storage") === "fs";
+    changingStorage = true;
+    renderStorageOption();
+    storageChecking = selectedFilesystem;
+    field("save-device-settings").disabled = storageChecking;
+    if (!selectedFilesystem) {
+        showFeedback("", "", "storage-check-result");
+        return;
+    }
+    showFeedback("正在检测文件系统…", "", "storage-check-result");
+    try {
+        await api("storage_check");
+        if (id === storageCheckId) {
+            showFeedback("已检测到可写的文件系统。", "success", "storage-check-result");
+        }
+    } catch (error) {
+        if (id === storageCheckId) {
+            field("settings-storage").value = snapshot.settings.storage;
+            renderStorageOption();
+            showFeedback(error.message, "error", "storage-check-result");
+            changingStorage = false;
+        }
+    } finally {
+        if (id === storageCheckId) {
+            storageChecking = false;
+            field("save-device-settings").disabled = false;
+        }
+    }
+}
+async function copyManagementAddress() {
+    const address = field("management-ip");
+    const value = address.textContent;
+    const result = field("copy-result");
+    let copied = false;
+
+    if (navigator.clipboard) {
+        try {
+            await navigator.clipboard.writeText(value);
+            copied = true;
+        } catch {
+            // HTTP 配网页使用文本选择作为后备。
+        }
+    }
+    if (!copied) {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(address);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copied = document.execCommand("copy");
+        if (copied) {
+            selection.removeAllRanges();
+        }
+    }
+    result.textContent = copied ? "已复制 " + value : "已选中地址，请使用复制命令。";
+    result.hidden = false;
+}
+
+function showFeedback(message, kind = "", output = "join-result") {
+    const feedback = field(output);
+    feedback.hidden = !message;
+    feedback.textContent = message;
+    feedback.className = kind ? "feedback " + kind : "feedback";
+}
+
+function drawDevice() {
+    const canvas = field("device-art");
+    const context = canvas.getContext("2d");
+    if (!context) {
+        return;
+    }
+
+    function panel(points, fill, stroke, width = 1) {
+        context.beginPath();
+        points.forEach(([x, y], index) => {
+            if (index === 0) {
+                context.moveTo(x, y);
+            } else {
+                context.lineTo(x, y);
+            }
+        });
+        if (fill) {
+            context.closePath();
+            context.fillStyle = fill;
+            context.fill();
+        }
+        if (stroke) {
+            context.strokeStyle = stroke;
+            context.lineWidth = width;
+            context.stroke();
+        }
+    }
+
+    const floor = context.createRadialGradient(362, 236, 10, 362, 236, 325);
+    floor.addColorStop(0, "#375568b0");
+    floor.addColorStop(.55, "#24425583");
+    floor.addColorStop(1, "#15233300");
+    context.fillStyle = floor;
+    context.fillRect(0, 0, 700, 360);
+
+    panel([[50, 286], [175, 203], [523, 151], [694, 232], [632, 332], [264, 357]], "#172230", "#314859");
+    panel([[64, 294], [201, 239], [495, 187], [650, 235], [620, 300], [284, 348]], "#26374a", "#436173");
+    panel([[90, 310], [275, 342], [612, 290]], null, "#84c1cc66", 1);
+    panel([[442, 321], [627, 292], [649, 255]], null, "#c78157", 2);
+    panel([[76, 290], [206, 226], [248, 217]], null, "#ba805a99", 2);
+    panel([[532, 175], [613, 199], [665, 229]], null, "#7fc8d577", 1);
+
+    for (let index = 0; index < 9; ++index) {
+        const x = 154 + index * 18;
+        panel([[x, 315 + index * 2.2], [x + 13, 306 + index * 2.2]], null, "#92bac461", 1);
+    }
+    for (let index = 0; index < 6; ++index) {
+        const offset = index * 8;
+        panel([[570 + offset, 187 + offset * .28], [586 + offset, 192 + offset * .28]], null, "#8ebfcd80", 1);
+    }
+
+    context.save();
+    context.shadowColor = "#92dae7";
+    context.shadowBlur = 15;
+    panel([[109, 279], [169, 258], [197, 258], [248, 239]], null, "#79d8eb", 2);
+    panel([[464, 297], [553, 276], [573, 253], [626, 242]], null, "#79d8eb", 2);
+    context.shadowColor = "#ffc397";
+    panel([[362, 321], [412, 312], [450, 297]], null, "#efaa71", 2);
+    context.restore();
+
+    const shell = context.createLinearGradient(240, 50, 530, 222);
+    shell.addColorStop(0, "#adc1d1");
+    shell.addColorStop(.21, "#4f6377");
+    shell.addColorStop(.57, "#657688");
+    shell.addColorStop(1, "#273646");
+
+    panel([[175, 130], [472, 65], [569, 143], [563, 179], [505, 222], [256, 277], [176, 223]],
+          "#0b1521", "#92a4b4", 1);
+    panel([[170, 124], [467, 58], [570, 137], [554, 173], [502, 211], [255, 267], [175, 213]],
+          shell, "#a0b4c4", 1.5);
+    panel([[175, 213], [255, 267], [503, 211], [555, 173], [552, 187], [506, 222], [253, 280], [175, 227]],
+          "#1b2733", "#617488", 1);
+    panel([[195, 137], [477, 75], [550, 131], [484, 195], [263, 244], [196, 201]], "#25384a", "#7a8fa2");
+    panel([[206, 146], [473, 87], [535, 134], [476, 186], [265, 233], [207, 195]],
+          "#223548", "#43596b");
+
+    const plate = context.createLinearGradient(286, 115, 467, 193);
+    plate.addColorStop(0, "#a4b2c1");
+    plate.addColorStop(.33, "#657583");
+    plate.addColorStop(1, "#3a4c62");
+    panel([[266, 131], [414, 99], [479, 146], [447, 179], [312, 210], [251, 172]], "#101a25", "#171f2c", 2);
+    panel([[263, 122], [414, 88], [477, 135], [445, 170], [312, 200], [250, 161]],
+          plate, "#adbdcb", 1.3);
+    panel([[273, 131], [412, 101], [461, 136], [438, 160], [316, 188], [262, 157]], "#53667b", "#b5c1ce4f");
+    panel([[256, 246], [492, 193], [534, 159]], null, "#8bd8e1", 1.5);
+
+    for (let index = 0; index < 7; ++index) {
+        const x = 219 + index * 11;
+        const y = 149 - index * 2.5;
+        panel([[x, y], [x + 4, y - 1], [x + 10, y + 8], [x + 6, y + 9]], "#d2a16a");
+    }
+    for (const [x, y] of [[184, 135], [488, 80], [546, 146], [257, 253]]) {
+        context.beginPath();
+        context.arc(x, y, 4.4, 0, Math.PI * 2);
+        context.fillStyle = "#121b26";
+        context.fill();
+        context.strokeStyle = "#8d9ca8";
+        context.stroke();
+    }
+    panel([[294, 214], [340, 204], [353, 191]], null, "#d9ad7b", 1.5);
+    panel([[379, 100], [424, 90], [464, 115]], null, "#edb484", 1.5);
+
+    context.save();
+    context.shadowColor = "#7be1f1";
+    context.shadowBlur = 6;
+    panel([[208, 205], [242, 226], [265, 222]], null, "#a0e0e9", 2);
+    panel([[519, 119], [539, 134], [527, 143]], null, "#8bdde9", 2);
+    context.restore();
+}
+
+function renderSaved() {
+    const items = [];
+    for (const ssid of records) {
+        const row = document.createElement("li");
+        const name = document.createElement("strong");
+        name.textContent = ssid;
+        const status = document.createElement("span");
+        if (snapshot.phase === "online" && ssid === snapshot.network.ssid) {
+            status.textContent = "已连接";
+            status.className = "online-text";
+        } else {
+            status.textContent = accessPoints.some((ap) => ap.ssid === ssid) ? "附近可用" : "未扫描到";
+        }
+        row.append(name, status);
+        items.push(row);
+    }
+    field("saved-list").replaceChildren(...items);
+    field("saved-empty").hidden = !!items.length;
+    field("saved-count").textContent = "已保存 " + items.length + " / 5 组";
+}
+
+function hidePassword() {
+    field("password").type = "password";
+    field("reveal").textContent = "显示";
+    field("reveal").setAttribute("aria-pressed", "false");
+}
+
+function syncForm(resetInput) {
+    field("manual").textContent = manual ? "从列表选择" : "手动输入";
+    field("manual-security").hidden = !manual;
+    field("ssid").readOnly = !manual;
+    if (resetInput) {
+        field("ssid").value = manual ? "" : selected?.ssid || "";
+        field("password").value = "";
+        hidePassword();
+    }
+    const open = manual ? field("encryption").value === "open" : selected?.security === "开放";
+    field("password-field").hidden = open;
+    field("password").required = !open;
+    if (open) {
+        field("password").value = "";
+    }
+}
+
+function renderAps() {
+    const items = [];
+    for (const ap of accessPoints) {
+        const row = document.createElement("button");
+        row.className = "network";
+        row.type = "button";
+        row.setAttribute("aria-pressed", String(!manual && selected?.id === ap.id));
+
+        const name = document.createElement("span");
+        name.className = "ap-name";
+        const radio = document.createElement("span");
+        radio.className = "radio";
+        radio.setAttribute("aria-hidden", "true");
+        const ident = document.createElement("span");
+        ident.className = "ap-ident";
+        const ssid = document.createElement("strong");
+        ssid.textContent = ap.ssid;
+        const details = document.createElement("small");
+        const duplicates = accessPoints.filter((other) => other.ssid === ap.ssid).length > 1;
+        details.textContent = "信道 " + ap.channel + (duplicates ? " · BSSID …" + ap.id.slice(-5) : "");
+        const mobileEncryption = document.createElement("span");
+        mobileEncryption.className = "security-inline";
+        mobileEncryption.textContent = " · " + ap.security;
+        details.append(mobileEncryption);
+        ident.append(ssid, details);
+        name.append(radio, ident);
+
+        const security = document.createElement("span");
+        security.className = "security";
+        security.textContent = ap.security;
+        const signal = document.createElement("span");
+        signal.className = "signal";
+        const bars = document.createElement("span");
+        bars.className = "bars";
+        bars.setAttribute("aria-hidden", "true");
+        for (const [index, threshold] of [-90, -78, -66, -54].entries()) {
+            const bar = document.createElement("i");
+            bar.style.height = (5 + index * 3) + "px";
+            bar.classList.toggle("on", ap.rssi >= threshold);
+            bars.append(bar);
+        }
+        signal.append(bars, document.createTextNode(ap.rssi + " dBm"));
+        row.append(name, security, signal);
+        row.addEventListener("click", () => {
+            if (snapshot.phase === "connecting" || joining) {
+                return;
+            }
+            selected = ap;
+            manual = false;
+            for (const option of field("aps").children) {
+                option.setAttribute("aria-pressed", String(option === row));
+            }
+            syncForm(true);
+            const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            field("form-card").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+        });
+        items.push(row);
+    }
+    field("aps").replaceChildren(...items);
+}
+
+
+async function connect(request) {
+    joining = true;
+    field("join").disabled = true;
+    if (!await submit("connect", request, "join-result", "正在连接。保存成功后，设备会重启并关闭配网页。")) {
+        joining = false;
+        field("join").disabled = false;
+    }
+    field("password").value = "";
+    hidePassword();
+}
+
+field("nav-setup").addEventListener("click", () => showView("setup"));
+field("nav-home").addEventListener("click", () => showView("home"));
+field("nav-system").addEventListener("click", () => showView("system"));
+field("home-setup").addEventListener("click", () => showView("setup", "connect-panel"));
+field("copy-address").addEventListener("click", copyManagementAddress);
+field("saved-add").addEventListener("click", () => showView("setup", "connect-panel"));
+
+field("scan").addEventListener("click", () => submit("scan", {}, "join-result"));
+field("manual").addEventListener("click", () => {
+    if (!selected && manual) {
+        return;
+    }
+    manual = !manual;
+    syncForm(true);
+    renderAps();
+    if (manual) {
+        field("ssid").focus();
+    }
+});
+field("encryption").addEventListener("change", () => syncForm(false));
+field("reveal").addEventListener("click", () => {
+    const expose = field("password").type === "password";
+    field("password").type = expose ? "text" : "password";
+    field("reveal").textContent = expose ? "隐藏" : "显示";
+    field("reveal").setAttribute("aria-pressed", String(expose));
+});
+
+field("join-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const ssid = value("ssid");
+    const password = value("password");
+    if (!ssid || new TextEncoder().encode(ssid).length > 32) {
+        showFeedback("请输入最多 32 字节的 Wi-Fi 名称。", "error");
+        return;
+    }
+    if (!field("password-field").hidden && password.length < 8) {
+        showFeedback("请输入至少 8 位 Wi-Fi 密码。", "error");
+        return;
+    }
+    const request = { ssid, password };
+    if (!manual && selected) {
+        request.bssid = selected.id;
+    }
+    if (!records.includes(ssid) && records.length >= 5) {
+        replacement = request;
+        field("replace-select").replaceChildren(...records.map(name => new Option(name, name)));
+        field("replace-dialog").showModal();
+    } else {
+        connect(request);
+    }
+});
+
+for (const button of document.querySelectorAll("[data-cancel]")) {
+    button.addEventListener("click", () => field(button.dataset.cancel).close());
+}
+field("replace-dialog").addEventListener("close", () => { replacement = undefined; });
+field("replace-confirm").addEventListener("click", () => {
+    if (replacement) {
+        connect({ ...replacement, replace: value("replace-select") });
+        field("replace-dialog").close();
+    }
+});
+field("settings-storage").addEventListener("change", checkStorageOption);
+field("device-settings").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (storageChecking) {
+        return;
+    }
+    const settings = {
+        name: value("settings-device-name").trim(),
+        hotspot: value("settings-hotspot").trim(),
+        hotspotPassword: value("settings-hotspot-password"),
+        retries: number("settings-retries"),
+        timeout: number("settings-timeout"),
+        resetHold: number("settings-reset-hold"),
+        storage: value("settings-storage")
+    };
+    if (!settings.name || !settings.hotspot || new TextEncoder().encode(settings.hotspot).length > 32) {
+        showFeedback("请填写设备名称和有效的配网热点名称。", "error", "device-settings-result");
+        return;
+    }
+    if (await submit("settings", settings, "device-settings-result", "已保存设置。")) {
+        changingStorage = false;
+        field("settings-hotspot-password").value = "";
+    } else if (changingStorage) {
+        field("settings-storage").value = snapshot.settings.storage;
+        renderStorageOption();
+    }
+});
+field("admin-settings").addEventListener("submit", async event => {
+    event.preventDefault();
+    const password = value("admin-password");
+    if (password !== value("admin-confirm")) {
+        showFeedback("两次输入的密码不一致。", "error", "admin-result");
+        return;
+    }
+    const form = event.currentTarget;
+    if (await submit("admin_password", { password, current: value("admin-current") }, "admin-result", "管理员密码已保存。")) {
+        form.reset();
+    }
+});
+field("admin-switch").addEventListener("change", async event => {
+    const control = event.currentTarget;
+    const enabled = control.checked;
+    control.disabled = true;
+    if (!await submit("admin_protection", { enabled }, "admin-result", enabled ? "登录保护已开启。" : "登录保护已关闭。")) {
+        control.checked = snapshot.settings.adminProtection;
+    }
+    control.disabled = !snapshot.settings.adminConfigured;
+});
+field("logout").addEventListener("click", () => submit("logout", {}, "service-status"));
+field("login-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (await submit("login", { password: value("login-password") }, "login-result")) {
+        form.reset();
+        showView("home");
+    }
+});
+
+field("restart").addEventListener("click", () => field("restart-dialog").showModal());
+field("restart-confirm").addEventListener("click", () => {
+    field("restart-dialog").close();
+    submit("restart", {}, "service-status", "设备正在重启…");
+});
+field("reset").addEventListener("click", () => field("reset-dialog").showModal());
+field("reset-confirm").addEventListener("click", () => {
+    field("reset-dialog").close();
+    submit("reset", {}, "service-status", "正在清除 Wi-Fi 凭据，设备随后会重启并开启配网热点。");
+});
+
+drawDevice();
+refresh();
+window.setInterval(refresh, 1800);
+</script>
+</body>
+</html>
