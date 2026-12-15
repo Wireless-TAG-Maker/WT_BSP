@@ -16,10 +16,10 @@ flowchart LR
     camera -->|"借用 UYVY 帧"| jpeg["硬件 JPEG 编码"]
     jpeg -->|"完整 JPEG 帧"| sd["media_sdcard · StreamBuffer"]
     sd -->|"连续字节"| writer["写卡任务"]
-    writer -->|"逐扇区写入"| file[("MJP00001.MJPEG")]
+    writer -->|"按 16 KiB 合并写入"| file[("MJP00001.MJPEG")]
 ```
 
-编码完毕后，管线将 UYVY 帧归还给 CSI。SD 节点把 JPEG 帧复制到应用提供的静态 128 KiB PSRAM 流缓冲，写卡任务用 512 字节 DMA 缓冲写入。流缓冲满时，管线等待写卡任务腾出空间。SDMMC 请求四线 40 MHz。编码器根据上一帧的大小调整后续帧质量，目标为每帧 16 KiB，实际数据量随画面变化。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
+三款板卡均使用固定的 JPEG 质量值 75，单帧大小随画面内容变化。编码完成后，管线将 UYVY 帧归还给 CSI。SD 节点把 JPEG 帧复制到 2 MiB 的静态 PSRAM 流缓冲。写卡任务用片内 DMA 缓冲按 16 KiB 合并写入，SDMMC 请求四线 40 MHz。流缓冲写满时，管线等待写卡任务腾出空间。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
 
 ## 如何使用本示例
 
@@ -63,20 +63,20 @@ ffplay -f mjpeg -framerate 30 MJP00001.MJPEG
 
 ## 示例输出
 
-以下是 WT9932P4C61-TINY 的本地仿真日志节选。卡镜像已占用前两个编号，本次录像使用 `00003`。
+三款板卡在 esp-emu v1.2.0 中各录制了 300 帧。FFmpeg 完整解码了三份 1280 × 720 成品，帧数与串口记录一致。以下是 WT9932P4C61-TINY 的仿真日志节选。
 
 ```log
-I (421) csi_save_mjpeg: Capture/JPEG on CPU0, SD writer on CPU1
-I (441) csi_save_mjpeg: SD bus: 4-bit, 40000 kHz
-I (445) csi_save_mjpeg: Recording /sdcard/MJP00003.MJPEG: 1280x720 at 30 FPS
-I (10493) csi_save_mjpeg: Saved /sdcard/MJP00003.MJPEG: 300 frames, 9.97 s, 6051062 JPEG bytes, 30.00 FPS
-I (10493) csi_save_mjpeg: SD buffer peak: 32058 bytes, producer wait: 0.00 ms, drain: 0.01 ms
-I (10493) csi_save_mjpeg: SD card unmounted
+I (431) csi_save_mjpeg: Capture/JPEG on CPU0, SD writer on CPU1
+I (451) csi_save_mjpeg: SD bus: 4-bit, 40000 kHz
+I (457) csi_save_mjpeg: Recording /sdcard/MJP00001.MJPEG: 1280x720 at 30 FPS
+I (10507) csi_save_mjpeg: Saved /sdcard/MJP00001.MJPEG: 300 frames, 9.97 s, 9505591 JPEG bytes, 30.00 FPS
+I (10507) csi_save_mjpeg: SD buffer peak: 32299 bytes, producer wait: 0.00 ms, drain: 0.00 ms
+I (10507) csi_save_mjpeg: SD card unmounted
 ```
 
-### WT9932P4C61-TINY 实板结果
+### WT9932P4C61-TINY 早期实板结果
 
-在 SC2336 720p30、四线 SDMMC 40 MHz 下，连续三次复位后录制首段。分别保存了 300、298 和 298 帧，实际保存帧率为 **30.00、29.80、29.80 FPS**，平均 **29.87 FPS**。三次均正常卸载 SD 卡。
+以下结果使用早期的 128 KiB 流缓冲配置。在 SC2336 720p30、四线 SDMMC 40 MHz 下，连续三次复位后录制首段。分别保存了 300、298 和 298 帧，实际保存帧率为 **30.00、29.80、29.80 FPS**，平均 **29.87 FPS**。三次均正常卸载 SD 卡。
 
 三次的流缓冲峰值均达到 128 KiB，管线等待写入空间累计约 317–450 ms。具体保存帧率取决于录像画面和卡的写入延迟。
 
