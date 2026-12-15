@@ -25,6 +25,8 @@ WT9932P4-TINY 和 WT9932P4X-TINY 的 J5 microSD 卡槽出厂未焊接。使用 S
 
 各板均使用 SDMMC slot 0，数据线为 D0 至 D3，卡检测与写保护引脚均未配置。GPIO 和供电参数由所选板卡的 `board.json` 提供。
 
+四款板卡通过 BSP 挂载原生 SD 存储卡后，多块写入（CMD25）统一由驱动显式发送 CMD12 结束，无需额外配置。单块写入和读取沿用 ESP-IDF 的处理方式。 [SDMMC 适配源码](../../../components/wt_bsp/features/wt_bsp_sdmmc/wt_bsp_sdmmc_write_stop.c)
+
 | 板卡 | CLK | CMD | D0 / D1 / D2 / D3 | 供电 |
 | --- | --- | --- | --- | --- |
 | WT9932S31-TINY | GPIO24 | GPIO25 | GPIO20 / GPIO21 / GPIO22 / GPIO23 | 卡座由板上 3.3 V 供电，主控 I/O 由片上 LDO 通道 1 提供 1.8 V |
@@ -71,6 +73,12 @@ I (58) sdmmc_example: SD card unmounted
 ## 本地仿真
 
 按所选板卡的参数启动 `esp-emu`，并加上 `--sd /path/to/card.img,ro,slot=0`，将 FAT16 或 FAT32 卡镜像以只读方式连接到 SDMMC slot 0。 [板卡仿真](../../../README.md#板卡仿真)
+
+## WT9932P4C61-TINY 多块写入 CRC 复测
+
+同一块板和同一张卡使用原版 ESP-IDF `release/v6.1`（`f055aa28`），保持四线 40 MHz、1080p MJPEG、固定 Q75、64 KiB 写入批次和 2 MiB 缓冲，仅切换多块写入的停止方式。自动停止组录制约 2.90 秒后返回 `ESP_ERR_INVALID_CRC`（`0x109`），录像中止。显式 CMD12 组录制 119.96 秒，保存 3,600 帧，实际保存帧率为 30.00 FPS，写卡日志无 CRC 或超时错误。
+
+这组实测表明 P4C61 的写入错误与自动停止路径有关，控制器内部出错的具体机制仍待定位。
 
 ## 故障排查
 
