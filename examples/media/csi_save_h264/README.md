@@ -17,7 +17,7 @@ flowchart LR
     task -->|"四线 SDMMC"| file[("VID00001.h264")]
 ```
 
-应用提供三块对齐的 PSRAM 采集缓冲。ISP 每帧写 1080 行，编码器按 16 行宏块读取，缓冲区实际预留 1088 行。管线在编码器用完原始帧后归还 CSI 缓冲，写卡节点把输出字节复制进 512 KiB 的静态 StreamBuffer。流缓冲满时，管线等待写卡任务腾出空间。 [管线组装](main/pipeline.c) · [H.264 编码节点](../common_components/media_h264_encoder/h264_encoder.c) · [异步写卡节点](../common_components/media_sdcard/sdcard_sink.c)
+应用提供三块对齐的 PSRAM 采集缓冲。ISP 每帧写 1080 行，编码器按 16 行宏块读取，缓冲区实际预留 1088 行。管线在编码器用完原始帧后归还 CSI 缓冲。三款板卡均使用 2 MiB 的静态 PSRAM 流缓冲，写卡任务用片内 DMA 缓冲按 16 KiB 合并写入。流缓冲满时，管线等待写卡任务腾出空间。 [管线组装](main/pipeline.c) · [H.264 编码节点](../common_components/media_h264_encoder/h264_encoder.c) · [异步写卡节点](../common_components/media_sdcard/sdcard_sink.c)
 
 首个 IDR 关键帧前带有解码所需的 SPS 和 PPS。到达时限后，源节点报告输入结束，管线排空待写的编码数据。写卡任务同步并关闭临时文件，改名成功后，串口才打印成品路径、帧数和实际保存帧率。
 
@@ -44,6 +44,8 @@ idf.py -p PORT flash monitor
 
 将 `PORT` 替换为 FUSB 串口。保留双核 FreeRTOS 配置并将主任务固定到一个核，写卡任务会使用另一个核。默认由 CPU0 采集和编码、CPU1 写卡。
 
+新配置按工程支持的最低 ESP32-P4 芯片版本选择 PSRAM 默认频率。最低版本为 v3.0 或更高时使用 250 MHz，兼容更早版本时沿用 ESP-IDF v6.1 默认的 200 MHz。已有 `sdkconfig` 时，可运行 `idf.py menuconfig`，在 `Component config → ESP PSRAM → PSRAM config → Set PSRAM clock speed` 中确认或调整频率。
+
 ### 录制、播放与检查
 
 每次复位录制一段。第一段使用 `VID00001.TMP`，成功后改名为 `VID00001.h264`。已有的成品和临时文件都会占用其编号，后续录制自动选择空闲编号。等串口输出 `SD card unmounted` 后再取卡。
@@ -61,7 +63,18 @@ ffmpeg -v error -xerror -f h264 -i VID00001.h264 -f null -
 
 ## WT9932P4C61-TINY 实机结果
 
-在 WT9932P4C61-TINY（ESP32-P4 v3.2）上，默认配置使用 200 MHz PSRAM、512 KiB 写卡流缓冲和四线 40 MHz SDMMC。一次约 10 秒的录像保存了 239 帧。将文件从卡上读回，主机与开发板计算的 CRC32 均为 `2aecc285`，FFmpeg 完整解码出 239 帧 1920 × 1080 的画面。
+以下早期测试使用同一块 WT9932P4C61-TINY 和同一张卡，保持 1080p 采集、64 KiB 写入批次、2 MiB 流缓冲和四线 40 MHz SDMMC，只调整 PSRAM 频率。
+
+| PSRAM | 平均编码调用耗时 | 实际保存帧率 | 等待缓冲空位 |
+| --- | ---: | ---: | ---: |
+| 200 MHz | 35.08 ms | 28.15 FPS | 0 ms |
+| 250 MHz | 33.05 ms | 29.90 FPS | 0 ms |
+
+计时覆盖 `esp_h264_enc_process()` 的输入缓存同步、硬件编码和完成等待。30 FPS 的每帧预算为 33.33 ms。两段录像从 SD 卡完整读回并通过 CRC 校验，FFmpeg 分别解码出 281 帧和 298 帧。
+
+### 早期单扇区写入结果
+
+在 WT9932P4C61-TINY（ESP32-P4 v3.2）上，以下早期测试使用 200 MHz PSRAM、512 KiB 写卡流缓冲、512 字节单扇区写入和四线 40 MHz SDMMC。一次约 10 秒的录像保存了 239 帧。将文件从卡上读回，主机与开发板计算的 CRC32 均为 `2aecc285`，FFmpeg 完整解码出 239 帧 1920 × 1080 的画面。
 
 ```log
 I (11190) csi_save_h264: Saved /sdcard/VID00001.h264: 239 frames, 9.93 s, 8220027 H.264 bytes, 23.96 FPS
@@ -91,11 +104,13 @@ I (11190) csi_save_h264: SD buffer peak: 524288 bytes, producer wait: 1431.82 ms
 --csi-sensor sc2336@0x30 --csi-fps 30 --sd /path/to/card.img,slot=0
 ```
 
-三个支持板型在 esp-emu v1.2.0 中各保存了 300 帧，按首末帧间隔统计为 30.00 FPS。三份成品均通过 FFmpeg 全片解码，分辨率为 1920 × 1080。观察期内三组固件日志均无错误、警告或重启。以下是 WT9932P4C61-TINY 仿真日志节选，卡上已有第一段录像。
+三款板卡在 esp-emu v1.2.0 中各录制了 300 帧。FFmpeg 完整解码了三份 1920 × 1080 成品，帧数与串口记录一致。以下是 WT9932P4C61-TINY 的仿真日志节选。
 
 ```log
-I (462) csi_save_h264: SD bus: 4-bit, 40000 kHz
-I (466) csi_save_h264: Recording /sdcard/VID00002.h264: 1920x1080 at 30 FPS
-I (10525) csi_save_h264: Saved /sdcard/VID00002.h264: 300 frames, 9.97 s, 367994 H.264 bytes, 30.00 FPS
-I (10525) csi_save_h264: SD card unmounted
+I (450) csi_save_h264: Capture/H.264 on CPU0, SD writer on CPU1
+I (470) csi_save_h264: SD bus: 4-bit, 40000 kHz
+I (476) csi_save_h264: Recording /sdcard/VID00001.h264: 1920x1080 at 30 FPS
+I (10540) csi_save_h264: Saved /sdcard/VID00001.h264: 300 frames, 9.97 s, 367994 H.264 bytes, 30.00 FPS
+I (10540) csi_save_h264: SD buffer peak: 16604 bytes, producer wait: 0.00 ms, drain: 0.01 ms
+I (10540) csi_save_h264: SD card unmounted
 ```
