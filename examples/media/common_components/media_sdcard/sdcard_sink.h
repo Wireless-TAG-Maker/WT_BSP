@@ -31,7 +31,7 @@ extern "C" {
 /* ==================== [Defines] =========================================== */
 
 /**
- * @brief SD 扇区大小，也是单次暂存写入的上限，单位为字节。
+ * @brief SD 扇区大小，单位为字节。
  */
 #define MEDIA_SDCARD_SINK_SECTOR_BYTES 512U
 
@@ -42,7 +42,7 @@ extern "C" {
  */
 typedef struct {
     /**
-     * @brief 单扇区写入的内部 DMA 缓冲区，须满足 DMA 的对齐要求。
+     * @brief 合并写入的内部 DMA 暂存缓冲区，须满足 DMA 的对齐要求。
      */
     uint8_t *staging;
     /**
@@ -79,6 +79,12 @@ typedef struct {
      * @brief pin_task 为 true 时指定写卡任务的核编号，范围为 0 到 configNUMBER_OF_CORES - 1。
      */
     BaseType_t task_core_id;
+    /**
+     * @brief 对齐整扇区时的合并写入大小，单位为字节。设为 0 时沿用单扇区写入。
+     *
+     * 非零值须为扇区大小的整数倍，且不得超过 staging_capacity。
+     */
+    size_t write_batch_bytes;
 } media_sdcard_sink_config_t;
 
 /**
@@ -129,6 +135,10 @@ typedef struct {
      * @brief 写卡任务借用的 DMA 暂存缓冲区，由调用方持有。
      */
     uint8_t *staging;
+    /**
+     * @brief 对齐整扇区时的合并写入大小，单位为字节。
+     */
+    size_t write_batch_bytes;
     /**
      * @brief 从调用方借用的字节流缓冲区存储。
      */
@@ -240,7 +250,7 @@ esp_err_t media_sdcard_sink_open(media_sdcard_sink_t *sink, const char *temporar
                                  const char *completed_path, const media_sdcard_sink_config_t *config);
 
 /**
- * @brief 将字节复制到字节流缓冲区，供写卡任务按扇区写入。
+ * @brief 将字节复制到字节流缓冲区，供写卡任务合并为整扇区写入。
  *
  * 缓冲区满时，等待写卡任务腾出空间或报告错误。发生 I/O 错误时，临时文件可能已经
  * 写入部分数据。此时通过 media_sdcard_sink_abort() 或 media_sdcard_sink_finish()

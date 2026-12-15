@@ -70,10 +70,14 @@ esp_err_t media_sdcard_sink_open(media_sdcard_sink_t *sink, const char *temporar
     if (sink->task != NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (ranges_overlap(config->staging, MEDIA_SDCARD_SINK_SECTOR_BYTES,
-                       config->stream_storage, config->stream_storage_size) ||
+    const size_t write_batch_bytes = config->write_batch_bytes != 0 ?
+                                     config->write_batch_bytes : MEDIA_SDCARD_SINK_SECTOR_BYTES;
+    if (write_batch_bytes % MEDIA_SDCARD_SINK_SECTOR_BYTES != 0 ||
+            write_batch_bytes > config->staging_capacity ||
+            ranges_overlap(config->staging, write_batch_bytes,
+                           config->stream_storage, config->stream_storage_size) ||
             ranges_overlap(config->task_stack, config->task_stack_size,
-                           config->staging, MEDIA_SDCARD_SINK_SECTOR_BYTES) ||
+                           config->staging, write_batch_bytes) ||
             ranges_overlap(config->task_stack, config->task_stack_size,
                            config->stream_storage, config->stream_storage_size)) {
         return ESP_ERR_INVALID_ARG;
@@ -93,6 +97,7 @@ esp_err_t media_sdcard_sink_open(media_sdcard_sink_t *sink, const char *temporar
         .temporary_path = temporary_path,
         .completed_path = completed_path,
         .staging = config->staging,
+        .write_batch_bytes = write_batch_bytes,
         .stream_storage = config->stream_storage,
         .stream_storage_size = config->stream_storage_size,
         .fd = fd,
@@ -234,7 +239,7 @@ static esp_err_t check_write(media_sdcard_sink_t *sink, const void *data, size_t
     if (size > (size_t)INT32_MAX) {
         return ESP_ERR_INVALID_SIZE;
     }
-    if (size != 0 && (ranges_overlap(data, size, sink->staging, MEDIA_SDCARD_SINK_SECTOR_BYTES) ||
+    if (size != 0 && (ranges_overlap(data, size, sink->staging, sink->write_batch_bytes) ||
                       ranges_overlap(data, size, sink->stream_storage, sink->stream_storage_size))) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -315,9 +320,12 @@ static void writer_task(void *context)
             break;
         }
 
-        /* 将零散输入按文件扇区边界凑齐，每次向底层提交最多一个扇区。 */
-        const size_t available = MEDIA_SDCARD_SINK_SECTOR_BYTES -
-                                 sink->file_position % MEDIA_SDCARD_SINK_SECTOR_BYTES;
+        /* 回写后可能从扇区中间续写，先填齐该扇区，再按整扇区批量写入。 */
+        const size_t batch_start = sink->file_position - sink->staged_bytes;
+        const size_t sector_offset = batch_start % MEDIA_SDCARD_SINK_SECTOR_BYTES;
+        const size_t batch_size = sector_offset == 0 ? sink->write_batch_bytes :
+                                  MEDIA_SDCARD_SINK_SECTOR_BYTES - sector_offset;
+        const size_t available = batch_size - sink->staged_bytes;
         const size_t received = xStreamBufferReceive(sink->stream, sink->staging + sink->staged_bytes,
                                                       available, 0);
         if (received != 0) {
