@@ -55,11 +55,13 @@
 #define FRAME_TIMEOUT_US INT64_C(3000000)
 #define UYVY_FRAME_SIZE (FRAME_WIDTH * FRAME_HEIGHT * 2U)
 #define JPEG_CAPACITY (1024U * 1024U)
-#define JPEG_IMAGE_QUALITY 80
-#define JPEG_TARGET_FRAME_BYTES (16U * 1024U)
+#define JPEG_IMAGE_QUALITY 75U
+#define JPEG_TARGET_FRAME_BYTES 0U
 #define JPEG_ENCODING_TIMEOUT_MS 250
 #define DMA_ALIGNMENT 128
-#define SD_STREAM_CAPACITY (128U * 1024U)
+/* ESP-IDF v6.1 默认的 4 个 SDMMC DMA 描述符可覆盖 16 KiB，避免在传输途中重填。 */
+#define SD_WRITE_BATCH_BYTES (16U * 1024U)
+#define SD_STREAM_CAPACITY (2U * 1024U * 1024U)
 #define SD_TASK_STACK_BYTES 6144U
 #define SD_TASK_PRIORITY 4U
 /* 采集和编码由 app_main 所在的核处理，写卡任务使用另一个核。 */
@@ -78,8 +80,8 @@ static const char *TAG = "csi_save_avi";
 static pipeline_t s_pipeline;
 static media_sdcard_sink_t s_output;
 
-/* 实测按单扇区写入时，CSI 采集与 SDMMC 写卡可以稳定并行。 */
-DMA_ATTR static uint8_t s_sd_buffer[MEDIA_SDCARD_SINK_SECTOR_BYTES] __attribute__((aligned(DMA_ALIGNMENT)));
+/* DMA 暂存位于片内 RAM，独立于 PSRAM 字节流缓冲。 */
+DMA_ATTR static uint8_t s_sd_buffer[SD_WRITE_BATCH_BYTES] __attribute__((aligned(DMA_ALIGNMENT)));
 static StackType_t s_sd_task_stack[SD_TASK_STACK_BYTES / sizeof(StackType_t)];
 
 /* 给静态 StreamBuffer 多留 1 字节，供 FreeRTOS 区分缓冲为空或写满。 */
@@ -95,6 +97,7 @@ static const media_sdcard_sink_config_t s_sd_config = {
     .task_priority = SD_TASK_PRIORITY,
     .pin_task = true,
     .task_core_id = SD_TASK_CORE,
+    .write_batch_bytes = sizeof(s_sd_buffer),
 };
 
 /* CSI DMA 采集帧和硬件 JPEG 输出都使用对齐的 PSRAM 缓冲。 */
