@@ -26,7 +26,7 @@ idf.py set-board
 
 WT9932P4-TINY、WT9932P4C61-TINY 和 WT9932P4X-TINY 固定请求四线 **40 MHz High Speed**。WT9932S31-TINY 默认请求 20 MHz，可在 `idf.py menuconfig` 的 `SDMMC Benchmark Configuration → SDMMC bus speed` 选择 40 MHz。总线实际时钟以串口日志为准。
 
-默认读写块均为 64 KiB。在 `SDMMC Benchmark Configuration` 中启用 `Use 4 KiB benchmark writes`，可改用 4 KiB 写入块，读取块仍为 64 KiB。复现下方 WT9932P4C61-TINY 的实板结果时启用该选项。
+所有支持板卡默认按 64 KiB 读写，FreeRTOS 节拍沿用 SDK 默认值。在 `SDMMC Benchmark Configuration` 中启用 `Use 4 KiB benchmark writes` 后，写入块改为 4 KiB，读取块仍为 64 KiB。新配置在此模式下默认使用 1,000 Hz 节拍。已有 `sdkconfig` 时，可在 `Component config → FreeRTOS → Kernel → configTICK_RATE_HZ` 中确认或调整节拍频率。
 
 ### 构建与烧录
 
@@ -41,18 +41,30 @@ idf.py -p PORT flash monitor
 
 ## 示例输出
 
-以下是 WT9932P4C61-TINY 使用 4 KiB 分块写入、64 KiB 分块读取的实板日志节选。
+以下是 WT9932P4C61-TINY 在 1,000 Hz 节拍下使用 4 KiB 分块写入、64 KiB 分块读取的实板日志节选。
 
 ```log
-I (148) sdmmc_example: SD bus: 4-bit, 40000 kHz (UHS-I: no, DDR: no)
-I (29738) sdmmc_example: 64 MiB sequential write: 4.07 MB/s (with fsync)
-I (29738) sdmmc_example: 64 MiB sequential read: 6.17 MB/s (CRC verified)
-I (29738) sdmmc_example: SD card unmounted
+I (164) sdmmc_example: SD bus: 4-bit, 40000 kHz (UHS-I: no, DDR: no)
+I (42760) sdmmc_example: 64 MiB sequential write: 1.81 MB/s (with fsync)
+I (42760) sdmmc_example: 64 MiB sequential read: 17.73 MB/s (CRC verified)
+I (42761) sdmmc_example: SD card unmounted
 ```
 
 ### WT9932P4C61-TINY 实板结果
 
-测试卡供电和信号电平均为 3.3 V，SDMMC 为四线 40 MHz，FAT32 簇大小为 2 KiB。
+在同一块板和同一张卡上，以四线 40 MHz 顺序写入并读回 64 MiB。三组读回均通过 CRC 校验。
+
+| 写入分块 | FreeRTOS 节拍 | 顺序写入（含落盘） | 顺序读取（CRC 校验通过） |
+| --- | ---: | ---: | ---: |
+| 4 KiB | 100 Hz | 0.41 MB/s | 17.67 MB/s |
+| 4 KiB | 1,000 Hz | 1.81 MB/s | 17.73 MB/s |
+| 64 KiB | 100 Hz | 6.11 MB/s | 17.67 MB/s |
+
+SDK 等待卡解除忙状态时按 FreeRTOS 节拍轮询。提高节拍频率缩短了再次检查卡状态的间隔。
+
+#### 早期实板结果
+
+早期测试的卡供电和信号电平均为 3.3 V，SDMMC 为四线 40 MHz，FAT32 簇大小为 2 KiB。
 
 | 项目 | 测试条件 | 吞吐量 |
 | --- | --- | --- |
