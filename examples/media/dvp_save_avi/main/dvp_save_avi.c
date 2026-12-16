@@ -50,11 +50,13 @@
 #define RECORDING_DURATION_US (INT64_C(1000000) * RECORDING_SECONDS)
 #define FRAME_TIMEOUT_US INT64_C(3000000)
 #define JPEG_CAPACITY (1024U * 1024U)
-#define JPEG_IMAGE_QUALITY 60U
-#define JPEG_TARGET_FRAME_BYTES (16U * 1024U)
+#define JPEG_IMAGE_QUALITY 75U
+#define JPEG_TARGET_FRAME_BYTES 0U
 #define JPEG_ENCODING_TIMEOUT_MS 200U
 #define DMA_ALIGNMENT 128
-#define SD_STREAM_CAPACITY (128U * 1024U)
+/* 16 KiB 对应 32 个扇区，减少逐扇区提交的开销。 */
+#define SD_WRITE_BATCH_BYTES (16U * 1024U)
+#define SD_STREAM_CAPACITY (2U * 1024U * 1024U)
 #define SD_TASK_STACK_BYTES 6144U
 #define SD_TASK_PRIORITY 4U
 /* 采集和编码由 app_main 所在的核处理，写卡任务使用另一个核。 */
@@ -73,8 +75,8 @@ static const char *TAG = "dvp_save_avi";
 static pipeline_t s_pipeline;
 static media_sdcard_sink_t s_output;
 
-/* 写卡任务每次提交一个扇区，使用支持 DMA 的片内缓冲。 */
-DMA_ATTR static uint8_t s_sd_buffer[MEDIA_SDCARD_SINK_SECTOR_BYTES] __attribute__((aligned(DMA_ALIGNMENT)));
+/* DMA 暂存位于片内 RAM，独立于 PSRAM 字节流缓冲。 */
+DMA_ATTR static uint8_t s_sd_buffer[SD_WRITE_BATCH_BYTES] __attribute__((aligned(DMA_ALIGNMENT)));
 static StackType_t s_sd_task_stack[SD_TASK_STACK_BYTES / sizeof(StackType_t)];
 
 /* 给静态 StreamBuffer 多留 1 字节，供 FreeRTOS 区分缓冲为空或写满。 */
@@ -90,6 +92,7 @@ static const media_sdcard_sink_config_t s_sd_config = {
     .task_priority = SD_TASK_PRIORITY,
     .pin_task = true,
     .task_core_id = SD_TASK_CORE,
+    .write_batch_bytes = sizeof(s_sd_buffer),
 };
 
 /* DVP 在应用提供的两块对齐 PSRAM 缓冲之间交替采集。 */

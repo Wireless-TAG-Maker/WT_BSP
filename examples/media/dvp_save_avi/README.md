@@ -7,7 +7,7 @@
 
 ## 视频管线
 
-应用在 CPU0 打开并启动 DVP，随后推进管线。DVP 在两块静态 PSRAM 缓冲中提供 UYVY 帧，每帧 1,843,200 字节。硬件编码结束后，管线归还采集缓冲。AVI 节点输出文件头、帧块和索引，SD 节点将这些字节复制到静态 128 KiB PSRAM 流缓冲，由 CPU1 的写卡任务通过 512 字节内部 DMA 缓冲逐扇区写入。流缓冲满时，管线等待写卡任务腾出空间。 [应用入口](main/dvp_save_avi.c) · [管线组装](main/pipeline.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c)
+应用在 CPU0 打开并启动 DVP，随后推进管线。DVP 在两块静态 PSRAM 缓冲中提供 UYVY 帧，每帧 1,843,200 字节。硬件编码结束后，管线归还采集缓冲。AVI 节点输出文件头、帧块和索引，SD 节点将这些字节复制到静态 2 MiB PSRAM 流缓冲。CPU1 的写卡任务使用片内 DMA 缓冲，每批最多写入 16 KiB。流缓冲满时，管线等待写卡任务腾出空间。 [应用入口](main/dvp_save_avi.c) · [管线组装](main/pipeline.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c)
 
 ```mermaid
 flowchart LR
@@ -16,12 +16,12 @@ flowchart LR
     jpeg -->|"完整 JPEG 帧"| avi["AVI 封装"]
     avi -->|"文件头、帧块、索引"| queue["SD 流缓冲"]
     queue -->|"连续字节"| writer["CPU1 写卡任务"]
-    writer -->|"逐扇区写入"| file[("REC00001.AVI")]
+    writer -->|"每批最多 16 KiB"| file[("REC00001.AVI")]
 ```
 
 达到录像限额后，DVP 源节点报告结束。应用继续推进管线，提交剩余 JPEG 和 AVI 索引，再停止 DVP。AVI 节点按实际帧间隔生成最终文件头，写卡任务排空流缓冲后回填文件头，再同步、关闭并改名。 [AVI 封装](../common_components/media_avi/avi_muxer.c)
 
-SDMMC 请求四线 40 MHz，实际总线时钟以串口日志为准。编码质量上限为 60，编码器根据上一帧的大小调整下一帧质量，目标为每帧 16 KiB。画面内容和卡片的写入延迟会影响实际保存帧率。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
+SDMMC 请求四线 40 MHz，实际总线时钟以串口日志为准。JPEG 质量固定为 75，`target_frame_bytes` 设为 0，关闭按帧大小自动调节质量的功能。画面内容和卡片的写入延迟会影响实际保存帧率。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
 
 ## 如何使用本示例
 
@@ -57,14 +57,15 @@ idf.py --preview -p PORT flash monitor
 
 ## 示例输出
 
-以下是 WT9932S31-TINY 的本地仿真日志节选。该次生成的 AVI 已从模拟卡中提取并验证可解码。
+以下是 WT9932S31-TINY 使用 ESP-IDF v6.1.1 的实板日志节选。示例按 720p30 录制，实际保存帧率以串口为准。
 
 ```log
-I (370) dvp_save_avi: Capture/JPEG on CPU0, SD writer on CPU1
-I (390) dvp_save_avi: SD bus: 4-bit, 38461 kHz
-I (10816) dvp_save_avi: Saved /sdcard/REC00001.AVI: 298 frames, 9.90 s, 11193873 JPEG bytes, 30.00 FPS
-I (10816) dvp_save_avi: SD buffer peak: 131072 bytes, producer wait: 0.57 ms, drain: 5.42 ms
-I (10816) dvp_save_avi: SD card unmounted
+I (1171) dvp_save_avi: Capture/JPEG on CPU0, SD writer on CPU1
+I (1243) dvp_save_avi: SD bus: 4-bit, 38461 kHz
+I (2877) dvp_save_avi: Recording /sdcard/REC00061.AVI: 1280x720 at 30 FPS
+I (13051) dvp_save_avi: Saved /sdcard/REC00061.AVI: 298 frames, 9.90 s, 29864708 JPEG bytes, 30.01 FPS
+I (13051) dvp_save_avi: SD buffer peak: 1058948 bytes, producer wait: 0.00 ms, drain: 22.38 ms
+I (13052) dvp_save_avi: SD card unmounted
 ```
 
 ## 本地仿真
