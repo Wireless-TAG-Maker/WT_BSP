@@ -1,0 +1,3 @@
+config FREERTOS_HZ
+    int
+    default 1000 if EXAMPLE_SDMMC_BENCHMARK_SMALL_WRITES

@@ -21,15 +21,19 @@ ESP-IDF 的 DVP 驱动从 DMA 描述符读取实际接收长度，但原始 UYVY
 
 纯 DVP 就能复现长度异常，坏帧在 JPEG 编码前已经产生。反转 S31 接收端的 PCLK 采样沿后，三组测试的 DMA 长度均恢复正确，FIFO 溢出标志也未再出现。
 
-## 实板验证的改法
+## 驱动配置
 
-在 [DVP 接收驱动](../../wt_bsp_dvp.c) 的 `open_capture()` 中，`esp_cam_new_dvp_ctlr()` 成功返回后设置接收端的 `CAM_CLK_INV` 位。ESP-IDF 初始化控制器时会清零该位，所以下面的调用要放在创建控制器之后。
+S31 的 LCD 和 CAM 共用核心时钟。[DVP 接收驱动](../../wt_bsp_dvp.c) 确认两个外设都空闲后，保存时钟源和分频，选择 120 MHz 时钟并设置为一分频。ESP-IDF v6.1.1 起，驱动还需显式申请 `SOC_MOD_CLK_PLL_F120M`。关闭相机或打开失败时，驱动恢复原配置并释放时钟引用。传感器的 24 MHz XCLK 仍由 APLL 分频提供。
+
+[GC2145 的 UYVY 和 RGB565 两个 720p30 模式](wt_bsp_dvp_gc2145.c) 都配置了 `invert_pclk = true`。ESP-IDF 初始化控制器时会清零 `CAM_CLK_INV`，因此 `open_capture()` 在 `esp_cam_new_dvp_ctlr()` 成功后应用模式的采样沿设置。
 
 ```c
-cam_ll_enable_invert_pclk(CAM_LL_GET_HW(0), true);
+cam_ll_enable_invert_pclk(CAM_LL_GET_HW(0), sensor->invert_pclk);
 ```
 
-最终临时固件恢复原始 DMA 缓冲容量，沿用例程原有的采集、编码和发送流程。唯一源码改动是上面这一行。完整 UVC 链路连续运行约 75 秒，逐帧检查 2,250 帧，主机实收 **30.01 FPS**，最大帧间隔约 34.03 ms，未检出绿闪、断流或串口警告和错误。重新开流后又检查 240 帧，未检出绿闪。
+## 早期 UVC 实板验证
+
+当时的临时固件恢复原始 DMA 缓冲容量，仅将接收端 PCLK 反相。完整 UVC 链路连续运行约 75 秒，逐帧检查 2,250 帧，主机实收 **30.01 FPS**，最大帧间隔约 34.03 ms，未检出绿闪、断流或串口警告和错误。重新开流后又检查 240 帧，未检出绿闪。
 
 ```log
 I (1077) wt_bsp_dvp_gc2145: GC2145 PID=0x2145, configured for 1280x720 UYVY
@@ -37,4 +41,4 @@ I (1259) dvp_to_uvc: DVP to JPEG first frame: 1280x720, 35326 bytes
 I (1261) dvp_to_uvc: UVC ready on J1: 1280x720 MJPEG at 30 FPS
 ```
 
-本记录适用于本次实测的 WT9932S31-TINY 与 GC2145 720p30 组合。采样沿改动在临时固件中完成验证，当前仓库源码仍使用 ESP-IDF 的默认采样沿。
+以上结果适用于 WT9932S31-TINY 与 GC2145 720p30 组合。其他传感器模式默认保留原采样沿。

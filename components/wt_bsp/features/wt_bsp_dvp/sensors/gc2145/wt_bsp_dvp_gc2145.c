@@ -228,7 +228,7 @@ static const gc2145_reginfo_t s_dvp_uxga_base[] = {
     {0x08, 0x80},
     {0x09, 0x00},
     {0x0a, 0x82},
-    {0x0b, 0x11},
+    {0x0b, 0x21},
     {0x0c, 0x10},
     {0x11, 0x10},
     {0x13, 0x7b},
@@ -881,6 +881,7 @@ const wt_bsp_dvp_sensor_t wt_bsp_dvp_gc2145_720p30 = {
     .startup_discard = GC2145_720P_STARTUP_DISCARD,
     .configure = gc2145_configure_uyvy,
     .set_stream = gc2145_set_stream,
+    .invert_pclk = true,
 };
 
 const wt_bsp_dvp_sensor_t wt_bsp_dvp_gc2145_720p30_rgb565 = {
@@ -895,6 +896,7 @@ const wt_bsp_dvp_sensor_t wt_bsp_dvp_gc2145_720p30_rgb565 = {
     .startup_discard = GC2145_720P_STARTUP_DISCARD,
     .configure = gc2145_configure_rgb565,
     .set_stream = gc2145_set_stream,
+    .invert_pclk = true,
 };
 
 /* ==================== [Macros] ============================================ */

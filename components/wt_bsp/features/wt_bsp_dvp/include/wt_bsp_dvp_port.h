@@ -60,6 +60,10 @@ struct wt_bsp_dvp_sensor_t {
      * @brief Set the sensor output state. Disabling must be safe to retry.
      */
     esp_err_t (*set_stream)(i2c_master_dev_handle_t device, bool enable);
+    /**
+     * @brief Invert the receiver's PCLK input for this mode. False keeps the default sampling edge.
+     */
+    bool invert_pclk;
 };
 
 /**
@@ -96,10 +100,11 @@ struct wt_bsp_dvp_obj_t {
     i2c_master_dev_handle_t sccb;
     esp_pm_lock_handle_t pm_lock;
     BaseType_t controller_core;
-    uint32_t saved_core_divider;
+    uint32_t saved_core_clock;
     uint64_t routed_gpios;
     bool pm_lock_held;
-    bool owns_core_divider;
+    bool owns_core_clock;
+    bool owns_pll_f120m;
     bool owns_apll;
     bool owns_module;
     bool xclk_enabled;

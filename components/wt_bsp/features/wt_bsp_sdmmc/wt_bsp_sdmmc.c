@@ -11,6 +11,7 @@
 
 #include <string.h>
 #include "wt_bsp_sdmmc_port.h"
+#include "wt_bsp_sdmmc_write_stop.h"
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
 #include "esp_log.h"
@@ -192,6 +193,8 @@ esp_err_t wt_bsp_sdmmc_mount_with_speed(wt_bsp_sdmmc_t sdmmc, const char *path, 
         return ret;
     }
 
+    // Install the write handler before publishing the mounted card to callers.
+    wt_bsp_sdmmc_enable_explicit_write_stop(card);
     sdmmc->card = card;
     memcpy(sdmmc->path, path, path_len + 1);
     return ESP_OK;

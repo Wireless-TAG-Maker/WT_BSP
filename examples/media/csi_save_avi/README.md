@@ -17,10 +17,10 @@ flowchart LR
     jpeg -->|"完整 JPEG 帧"| avi["AVI 封装"]
     avi -->|"文件头、帧块、索引"| sd["media_sdcard · StreamBuffer"]
     sd -->|"连续字节"| writer["写卡任务"]
-    writer -->|"逐扇区写入"| file[("REC00001.AVI")]
+    writer -->|"按 16 KiB 合并写入"| file[("REC00001.AVI")]
 ```
 
-编码完毕后，管线将 UYVY 帧归还给 CSI。SD 节点把封装结果复制到应用提供的静态 128 KiB PSRAM 流缓冲，写卡任务用 512 字节 DMA 缓冲写入。流缓冲满时，管线等待写卡任务腾出空间。SDMMC 请求四线 40 MHz。编码器根据上一帧的大小调整后续帧质量，目标为每帧 16 KiB，实际数据量随画面变化。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
+三款板卡均使用固定的 JPEG 质量值 75，单帧大小随画面内容变化。编码完成后，管线将 UYVY 帧归还给 CSI。SD 节点把封装结果复制到 2 MiB 的静态 PSRAM 流缓冲。写卡任务用片内 DMA 缓冲按 16 KiB 合并写入，SDMMC 请求四线 40 MHz。流缓冲写满时，管线等待写卡任务腾出空间。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
 
 ## 如何使用本示例
 
@@ -57,17 +57,18 @@ idf.py -p PORT flash monitor
 在电脑上用支持 MJPEG AVI 的播放器打开文件。AVI 文件头中的播放帧率按该段录像的实际帧间隔计算。
 
 串口同时报告流缓冲峰值、管线等待写入空间的累计时间，以及收尾时排空流缓冲的耗时。
+
 ## 示例输出
 
-以下是 WT9932P4C61-TINY 的本地仿真日志节选。卡镜像已占用前两个编号，本次录像使用 `00003`。
+三款板卡在 esp-emu v1.2.0 中各录制了 300 帧。FFmpeg 完整解码了三份 1280 × 720 成品，帧数与串口记录一致。以下是 WT9932P4C61-TINY 的仿真日志节选。
 
 ```log
-I (426) csi_save_avi: Capture/JPEG on CPU0, SD writer on CPU1
-I (446) csi_save_avi: SD bus: 4-bit, 40000 kHz
-I (450) csi_save_avi: Recording /sdcard/REC00003.AVI: 1280x720 at 30 FPS
-I (10505) csi_save_avi: Saved /sdcard/REC00003.AVI: 300 frames, 9.97 s, 6051062 JPEG bytes, 30.00 FPS
-I (10505) csi_save_avi: SD buffer peak: 32066 bytes, producer wait: 0.00 ms, drain: 0.01 ms
-I (10505) csi_save_avi: SD card unmounted
+I (435) csi_save_avi: Capture/JPEG on CPU0, SD writer on CPU1
+I (455) csi_save_avi: SD bus: 4-bit, 40000 kHz
+I (461) csi_save_avi: Recording /sdcard/REC00001.AVI: 1280x720 at 30 FPS
+I (10518) csi_save_avi: Saved /sdcard/REC00001.AVI: 300 frames, 9.97 s, 9505591 JPEG bytes, 30.00 FPS
+I (10518) csi_save_avi: SD buffer peak: 32308 bytes, producer wait: 0.00 ms, drain: 0.01 ms
+I (10518) csi_save_avi: SD card unmounted
 ```
 
 ## 本地仿真
@@ -76,6 +77,19 @@ I (10505) csi_save_avi: SD card unmounted
 
 ```text
 --csi-sensor sc2336@0x30 --csi-fps 30 --sd /path/to/card.img,slot=0
+```
+
+### 写入批次与文件校验
+
+ESP-IDF v6.1 的 SDMMC 主机默认使用 4 个 DMA 描述符，每个最多传输 4 KiB。示例每批写入 16 KiB，可在一次传输中直接使用这 4 个描述符。
+
+在 WT9932P4C61-TINY 的 esp-emu v1.2.0 仿真中，使用 64 KiB 簇的 FAT16 镜像、固定 JPEG 质量 75 和 2 MiB 流缓冲。将写入批次设为 64 KiB 后，两次录制的串口都报告 300 帧，但文件偏移 `0x8AD000` 处的 4 KiB 重复了前方相隔 16 KiB 的数据，FFmpeg 只能解出 299 帧。改用 16 KiB 批次后，两次均完整解出 300 帧。该现象的根因及实板表现仍待确认。
+
+从镜像中提取录像后，可用以下命令将解码帧数与串口的 `Saved` 记录核对，并检查解码错误。
+
+```sh
+ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames REC00001.AVI
+ffmpeg -v error -xerror -i REC00001.AVI -f null -
 ```
 
 ## 故障排查

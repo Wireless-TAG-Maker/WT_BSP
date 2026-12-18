@@ -7,7 +7,7 @@
 
 ## 视频管线
 
-应用在 CPU0 打开并启动 DVP，随后推进管线。DVP 在两块静态 PSRAM 缓冲中提供 UYVY 帧，每帧 1,843,200 字节。硬件编码结束后，管线归还采集缓冲。SD 节点将完整的 JPEG 帧复制到静态 128 KiB PSRAM 流缓冲，由 CPU1 的写卡任务通过 512 字节内部 DMA 缓冲逐扇区写入。流缓冲满时，管线等待写卡任务腾出空间。 [应用入口](main/dvp_save_mjpeg.c) · [管线组装](main/pipeline.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c)
+应用在 CPU0 打开并启动 DVP，随后推进管线。DVP 在两块静态 PSRAM 缓冲中提供 UYVY 帧，每帧 1,843,200 字节。硬件编码结束后，管线归还采集缓冲。SD 节点将完整的 JPEG 帧复制到静态 2 MiB PSRAM 流缓冲。CPU1 的写卡任务使用片内 DMA 缓冲，每批最多写入 16 KiB。流缓冲满时，管线等待写卡任务腾出空间。 [应用入口](main/dvp_save_mjpeg.c) · [管线组装](main/pipeline.c) · [SD 写入](../common_components/media_sdcard/sdcard_sink.c)
 
 ```mermaid
 flowchart LR
@@ -15,12 +15,12 @@ flowchart LR
     source -->|"借用 UYVY 帧"| jpeg["硬件 JPEG 编码"]
     jpeg -->|"完整 JPEG 帧"| queue["SD 流缓冲"]
     queue -->|"连续字节"| writer["CPU1 写卡任务"]
-    writer -->|"逐扇区写入"| file[("MJP00001.MJPEG")]
+    writer -->|"每批最多 16 KiB"| file[("MJP00001.MJPEG")]
 ```
 
 达到录像限额后，DVP 源节点报告结束。应用继续推进管线，提交剩余 JPEG，再停止 DVP。写卡任务排空流缓冲后同步、关闭并改名。
 
-SDMMC 请求四线 40 MHz，实际总线时钟以串口日志为准。编码质量上限为 60，编码器根据上一帧的大小调整下一帧质量，目标为每帧 16 KiB。画面内容和卡片的写入延迟会影响实际保存帧率。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
+SDMMC 请求四线 40 MHz，实际总线时钟以串口日志为准。JPEG 质量固定为 75，`target_frame_bytes` 设为 0，关闭按帧大小自动调节质量的功能。画面内容和卡片的写入延迟会影响实际保存帧率。 [JPEG 编码](../common_components/media_jpeg_encoder/jpeg_encoder.c) · [SDMMC 吞吐量测试](../../benchmark/sdmmc/README.md)
 
 ## 如何使用本示例
 
@@ -62,14 +62,15 @@ ffplay -f mjpeg -framerate 30 MJP00001.MJPEG
 
 ## 示例输出
 
-以下是 WT9932S31-TINY 的本地仿真日志节选。该次生成的 MJPEG 已从模拟卡中提取并验证可解码。
+以下是 WT9932S31-TINY 使用 ESP-IDF v6.1.1 的实板日志节选。示例按 720p30 录制，实际保存帧率以串口为准。
 
 ```log
-I (365) dvp_save_mjpeg: Capture/JPEG on CPU0, SD writer on CPU1
-I (385) dvp_save_mjpeg: SD bus: 4-bit, 38461 kHz
-I (10791) dvp_save_mjpeg: Saved /sdcard/MJP00001.MJPEG: 298 frames, 9.90 s, 11193873 JPEG bytes, 30.00 FPS
-I (10791) dvp_save_mjpeg: SD buffer peak: 131072 bytes, producer wait: 0.50 ms, drain: 4.90 ms
-I (10791) dvp_save_mjpeg: SD card unmounted
+I (1157) dvp_save_mjpeg: Capture/JPEG on CPU0, SD writer on CPU1
+I (1228) dvp_save_mjpeg: SD bus: 4-bit, 38461 kHz
+I (3857) dvp_save_mjpeg: Recording /sdcard/MJP00087.MJPEG: 1280x720 at 30 FPS
+I (14077) dvp_save_mjpeg: Saved /sdcard/MJP00087.MJPEG: 298 frames, 9.90 s, 27576444 JPEG bytes, 30.01 FPS
+I (14077) dvp_save_mjpeg: SD buffer peak: 219258 bytes, producer wait: 0.00 ms, drain: 17.96 ms
+I (14078) dvp_save_mjpeg: SD card unmounted
 ```
 
 ## 本地仿真
