@@ -1,7 +1,7 @@
 /**
  * @file wt_bsp_rgb.c
  * @author Wireless-Tag
- * @brief ESP-IDF RMT driver adapter for addressable RGB LED strips.
+ * @brief ESP-IDF RMT and SPI driver adapter for addressable RGB LED strips.
  * @version 0.1
  * @date 2026-11-23
  *
@@ -16,6 +16,10 @@
 #include "driver/gpio.h"
 #include "led_strip.h"
 #include "soc/soc_caps.h"
+
+#if !SOC_RMT_SUPPORTED && SOC_GPSPI_SUPPORTED
+#include "esp_private/spi_common_internal.h"
+#endif
 
 /* ==================== [Defines] =========================================== */
 
@@ -40,7 +44,7 @@ esp_err_t wt_bsp_rgb_init(wt_bsp_rgb_t rgb, const wt_bsp_rgb_config_t *config)
         return ESP_ERR_INVALID_STATE;
     }
 
-#if SOC_RMT_SUPPORTED
+#if SOC_RMT_SUPPORTED || SOC_GPSPI_SUPPORTED
     const led_strip_config_t strip_config = {
         .strip_gpio_num = config->gpio_num,
         .max_leds = config->led_count,
@@ -49,12 +53,26 @@ esp_err_t wt_bsp_rgb_init(wt_bsp_rgb_t rgb, const wt_bsp_rgb_config_t *config)
                                   LED_STRIP_COLOR_COMPONENT_FMT_GRB : LED_STRIP_COLOR_COMPONENT_FMT_RGB,
         .flags.invert_out = config->invert_out,
     };
+    led_strip_handle_t strip = NULL;
+#if SOC_RMT_SUPPORTED
     const led_strip_rmt_config_t rmt_config = {
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = 10000000,
     };
-    led_strip_handle_t strip = NULL;
     esp_err_t ret = led_strip_new_rmt_device(&strip_config, &rmt_config, &strip);
+#else
+    /* led_strip owns the entire bus and can free it on a failed init.
+     * Reject even an idle, already initialized bus before handing it over. */
+    if (spi_bus_get_attr(SPI2_HOST) != NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const led_strip_spi_config_t spi_config = {
+        .clk_src = SPI_CLK_SRC_DEFAULT,
+        .spi_bus = SPI2_HOST,
+        .flags.with_dma = true,
+    };
+    esp_err_t ret = led_strip_new_spi_device(&strip_config, &spi_config, &strip);
+#endif
     if (ret == ESP_OK) {
         *rgb = (wt_bsp_rgb_obj_t){ .strip = strip, .config = *config };
     }

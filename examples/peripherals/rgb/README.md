@@ -3,7 +3,7 @@
 
 # RGB 外设示例
 
-本示例演示如何通过 BSP 控制板载 WS2812 RGB 灯珠。应用初始化 BSP 后，用 `WT_BSP_DEVICE_RGB` 获取句柄，再调用 `wt_bsp_rgb_set_pixel()` 设置第 0 颗灯珠的颜色，由 `wt_bsp_rgb_refresh()` 通过 RMT 将颜色发送给灯珠。 [示例源码](main/rgb.c)
+本示例演示如何通过 BSP 控制板载 WS2812 RGB 灯珠。应用初始化 BSP 后，用 `WT_BSP_DEVICE_RGB` 获取句柄，再调用 `wt_bsp_rgb_set_pixel()` 设置第 0 颗灯珠的颜色，由 `wt_bsp_rgb_refresh()` 通过 RMT 或 SPI 发送给灯珠。 [示例源码](main/rgb.c)
 
 ## 如何使用本示例
 

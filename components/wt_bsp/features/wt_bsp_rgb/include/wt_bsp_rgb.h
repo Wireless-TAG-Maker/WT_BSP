@@ -113,13 +113,17 @@ typedef struct {
 /**
  * @brief Initialize a strip driver with a blank pixel buffer.
  *
+ * The strip uses RMT when available. On targets without RMT it owns
+ * SPI2 exclusively until wt_bsp_rgb_deinit() succeeds. Serialize SPI2
+ * setup and teardown with the lifetime of the strip on those targets.
+ *
  * @param[in,out] rgb Caller-owned, zero-initialized @ref wt_bsp_rgb_obj_t object.
  * @param[in] config Fixed strip configuration used during initialization.
  *
  * @retval ESP_OK The strip is ready for use.
  * @retval ESP_ERR_INVALID_ARG The handle is NULL or the configuration is invalid.
- * @retval ESP_ERR_INVALID_STATE The object is already initialized.
- * @retval ESP_ERR_NOT_SUPPORTED The target does not support RMT.
+ * @retval ESP_ERR_INVALID_STATE The object is initialized or the required SPI2 bus is in use.
+ * @retval ESP_ERR_NOT_SUPPORTED No supported LED transport is available.
  * @return Other errors are propagated from the LED strip driver.
  */
 esp_err_t wt_bsp_rgb_init(wt_bsp_rgb_t rgb, const wt_bsp_rgb_config_t *config);
