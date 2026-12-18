@@ -70,7 +70,9 @@ idf.py build
 
 `idf.py set-board` 运行 BSP 注册的 CMake 目标。脚本扫描 `boards/*/board.json`，按示例的 `sdkconfig.defaults` 启用的外设筛选可选板卡。 [选板实现](components/wt_bsp/set_board.cmake)
 
-选板后，脚本从 `board.json` 读取目标芯片，从目录名推导板卡选项，再读取板卡目录的 `sdkconfig.defaults`（如有）。当前工程配置与选板预设不一致时，脚本将原 `sdkconfig` 备份为 `sdkconfig.old`，并用选板预设生成工程的 `sdkconfig`。目标芯片改变时，脚本清理应用和 bootloader 的配置缓存。后续构建使用工程目录的 `sdkconfig.defaults` 补齐未设置的选项。
+选板后，脚本从 `board.json` 读取目标芯片，从目录名推导板卡选项，再读取板卡目录的 `sdkconfig.defaults`（如有）。跨芯片时先对当前构建目录执行 `idf.py fullclean`，仅在清理子进程中设置 `IDF_COMPONENT_MANAGER=0`，保留工程的 `managed_components`。同一芯片换板或重复选板时跳过清理。构建目录不得包含工程目录或 `SDKCONFIG` 文件，脚本会同时检查原始路径和符号链接解析后的路径。
+
+当前工程配置与选板预设不一致时，脚本将原 `sdkconfig` 备份为 `sdkconfig.old`，并用选板预设生成工程的 `sdkconfig`。清理失败时保留原配置和已有备份。后续构建使用工程目录的 `sdkconfig.defaults` 补齐未设置的选项。
 
 如果已有构建目录提示找不到 `set-board` 目标，运行一次 `idf.py reconfigure` 再选板。
 

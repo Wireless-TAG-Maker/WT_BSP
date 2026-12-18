@@ -29,6 +29,8 @@ The examples are validated with ESP-IDF v6.1. Open an activated ESP-IDF terminal
 
 Start with Hello World. Run `set-board` and enter the number printed for your board. After `Selected` appears, build and flash. Replace `PORT` with the serial port on your computer.
 
+**Save any firmware and logs you need before switching chips.** When the chip changes, `set-board` automatically runs `fullclean` on the active build directory (`build` by default, or the path set with `-B`). It preserves the project's `managed_components`. Selecting a board with the same chip keeps the build cache. Keep custom `sdkconfig` files outside the build directory.
+
 ```sh
 cd examples/get-started/hello_world
 idf.py set-board

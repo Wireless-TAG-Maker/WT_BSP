@@ -31,14 +31,18 @@ iperf --version
 
 ## 选板、构建与烧录
 
+从仓库根目录进入示例，按实际板型选板。跨芯片时 `set-board` 会清空当前构建目录。请先将需要保留的日志和固件移出该目录。
+
 ```sh
 cd examples/benchmark/wifi_iperf
-idf.py -B build-select set-board
-idf.py fullclean build
+idf.py set-board
+idf.py build
 idf.py -p PORT flash monitor
 ```
 
-在选板提示中选择 S31-TINY 或 P4C61-TINY，并把 `PORT` 替换为开发板的 USB Serial/JTAG 端口。选板会切换 Wi-Fi 后端。使用独立的 `build-select` 目录选板，再清理固件构建目录，可避免 ESP-IDF 6.1 的组件管理器在切换芯片时沿用上一块板的 Hosted 依赖配置。同一块板只改源码或热点参数时直接运行 `idf.py build` 即可。
+选板时保留 `managed_components`。随后 `idf.py build` 按所选板卡更新依赖。
+
+在选板提示中选择 S31-TINY 或 P4C61-TINY，并把 `PORT` 替换为开发板的 USB Serial/JTAG 端口。同一块板只改源码或热点参数时直接运行 `idf.py build` 即可。
 
 P4-TINY 和 P4X-TINY 也可能出现在通用选板菜单中，这两块板没有为本例登记可用的无线接口。连接就绪后在串口的 `iperf>` 提示符输入命令，输入 `iperf --help` 可查看参数。
 

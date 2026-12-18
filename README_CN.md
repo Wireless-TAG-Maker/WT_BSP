@@ -27,6 +27,8 @@
 
 从 Hello World 入手。运行 `set-board` 后输入实际板型的编号，看到 `Selected` 后继续构建和烧录。将 `PORT` 替换为电脑识别的串口。
 
+**切换芯片前，请先将需要保留的固件和日志移出构建目录。** `set-board` 跨芯片时会自动执行 `fullclean`，清空当前构建目录（默认 `build`，可用 `-B` 指定），保留工程的 `managed_components`。同一芯片换板或重复选板时保留构建缓存。自定义 `sdkconfig` 请放在构建目录之外。
+
 ```sh
 cd examples/get-started/hello_world
 idf.py set-board
