@@ -1,0 +1,16 @@
+menu "Wi-Fi provisioning example"
+
+    config WT_WIFI_PROV_EXAMPLE_HOTSPOT_NAME
+        string "Initial provisioning hotspot name"
+        default "WT-Setup-P4C61"
+        help
+            WPA2 provisioning hotspot SSID used before settings are saved.
+            The SSID can have at most 32 bytes.
+
+    config WT_WIFI_PROV_EXAMPLE_HOTSPOT_PASSWORD
+        string "Initial provisioning hotspot password"
+        default "configure123"
+        help
+            WPA2 password used before settings are saved. Use 8 to 63 characters.
+
+endmenu

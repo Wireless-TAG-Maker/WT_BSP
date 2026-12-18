@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "target": "esp32p4",
+  "version": [1, 0],
+  "devices": [
+    {
+      "name": "SDMMC",
+      "driver": "sdmmc",
+      "config": {
+        "slot": 0,
+        "clk_gpio": 43,
+        "cmd_gpio": 44,
+        "data_gpio": [39, 40, 41, 42],
+        "card_detect_gpio": -1,
+        "write_protect_gpio": -1,
+        "io_voltage_mv": 3300,
+        "on_chip_ldo_channel": 4
+      }
+    },
+    {
+      "name": "RGB",
+      "driver": "rgb",
+      "config": {
+        "gpio_num": 51,
+        "led_count": 1,
+        "model": "ws2812",
+        "order": "grb",
+        "invert_out": false
+      }
+    },
+    {
+      "name": "BUTTON",
+      "driver": "button",
+      "config": {
+        "gpio_num": 35,
+        "active_level": 0,
+        "enable_pull": false
+      }
+    },
+    {
+      "name": "DSI",
+      "driver": "dsi",
+      "config": {
+        "panel": "st7102_480x640",
+        "reset_gpio": -1,
+        "reset_active_high": false,
+        "phy_ldo_channel": 3,
+        "phy_ldo_voltage_mv": 2500,
+        "backlight_gpio": -1,
+        "backlight_active_high": true,
+        "backlight_ledc_channel": 1,
+        "backlight_ledc_timer": 1,
+        "backlight_pwm_freq_hz": 2000
+      }
+    },
+    {
+      "name": "CSI_POWER",
+      "driver": "csi_power",
+      "config": {
+        "enable_gpio": 0,
+        "enable_active_high": true,
+        "startup_delay_ms": 100
+      }
+    },
+    {
+      "name": "I2C0",
+      "driver": "i2c",
+      "config": {
+        "port": 0,
+        "sda_gpio": 7,
+        "scl_gpio": 8,
+        "enable_internal_pullup": true
+      }
+    },
+    {
+      "name": "TOUCH",
+      "driver": "touch",
+      "config": {
+        "model": "st7123",
+        "i2c_address": 85,
+        "width": 480,
+        "height": 640,
+        "swap_xy": false,
+        "mirror_x": false,
+        "mirror_y": false
+      }
+    },
+    {
+      "name": "CSI",
+      "driver": "csi",
+      "config": {
+        "sccb_freq_hz": 400000,
+        "reset_gpio": -1,
+        "pwdn_gpio": -1
+      }
+    },
+    {
+      "name": "ESP_HOSTED",
+      "driver": "esp_hosted",
+      "config": {
+        "coprocessor": "esp32c61",
+        "slot": 1,
+        "bus_width": 4,
+        "clock_freq_khz": 40000,
+        "clk_gpio": 18,
+        "cmd_gpio": 19,
+        "data_gpio": [14, 15, 16, 17],
+        "reset_gpio": 13
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "target": "esp32s31",
+  "version": [1, 1],
+  "devices": [
+    {
+      "name": "SDMMC",
+      "driver": "sdmmc",
+      "config": {
+        "slot": 0,
+        "clk_gpio": 24,
+        "cmd_gpio": 25,
+        "data_gpio": [20, 21, 22, 23],
+        "card_detect_gpio": -1,
+        "write_protect_gpio": -1,
+        "io_voltage_mv": 1800,
+        "on_chip_ldo_channel": 1
+      }
+    },
+    {
+      "name": "RGB",
+      "driver": "rgb",
+      "config": {
+        "gpio_num": 19,
+        "led_count": 1,
+        "model": "ws2812",
+        "order": "grb",
+        "invert_out": false
+      }
+    },
+    {
+      "name": "BUTTON",
+      "driver": "button",
+      "config": {
+        "gpio_num": 61,
+        "active_level": 0,
+        "enable_pull": true
+      }
+    },
+    {
+      "name": "I2C0",
+      "driver": "i2c",
+      "config": {
+        "port": 0,
+        "sda_gpio": 0,
+        "scl_gpio": 1,
+        "enable_internal_pullup": true
+      }
+    },
+    {
+      "name": "DVP",
+      "driver": "dvp",
+      "config": {
+        "data_gpio": [46, 47, 48, 49, 50, 51, 52, 53],
+        "pclk_gpio": 54,
+        "xclk_gpio": 55,
+        "vsync_gpio": 56,
+        "de_gpio": 57,
+        "reset_gpio": -1,
+        "pwdn_gpio": -1,
+        "sccb_freq_hz": 100000
+      }
+    }
+  ]
+}

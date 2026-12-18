@@ -1,0 +1,11 @@
+config WT_BSP_BOARD_HAS_BUTTON
+    bool
+
+config WT_BSP_ENABLE_BUTTON
+    bool "Enable button state machine"
+    depends on WT_BSP_BOARD_HAS_BUTTON
+
+config WT_BSP_DEP_BUTTON
+    string
+    default "y" if WT_BSP_ENABLE_BUTTON
+    default "n"

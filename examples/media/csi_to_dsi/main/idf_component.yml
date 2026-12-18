@@ -1,0 +1,13 @@
+dependencies:
+  media_csi:
+    path: ../../common_components/media_csi
+    require: private
+  media_dsi:
+    path: ../../common_components/media_dsi
+    require: private
+  media_ppa:
+    path: ../../common_components/media_ppa
+    require: private
+  espressif/esp_ipa:
+    version: "2.5.0"
+    require: private

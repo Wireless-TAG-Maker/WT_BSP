@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P4C61 摄像头</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #15191d; color: #eef1f4; }
+  main { max-width: 1100px; margin: auto; padding: 16px; }
+  h1 { font-size: 21px; }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #080a0b; }
+  button { font: inherit; margin: 12px 8px 0 0; padding: 5px 12px; }
+  dl { display: flex; flex-wrap: wrap; gap: .6rem 2rem; margin: .8rem 0; }
+  dt { color: #b7c3ca; font-size: .85rem; }
+  dd { margin: .15rem 0 0; font-variant-numeric: tabular-nums; }
+</style>
+<main>
+  <h1>P4C61 摄像头</h1>
+  <dl aria-label="实时播放参数">
+    <div><dt>播放帧率</dt><dd id="fps">—</dd></div>
+    <div><dt>浏览器接收到显示</dt><dd id="display-lag">—</dd></div>
+    <div><dt>播放缓冲</dt><dd id="buffer">—</dd></div>
+    <div><dt>接收码率</dt><dd id="bitrate">—</dd></div>
+    <div><dt>分辨率</dt><dd id="size">—</dd></div>
+  </dl>
+  <video muted playsinline disableremoteplayback></video>
+  <button id="start">开始预览</button><button id="stop">停止预览</button>
+  <p id="status" role="status">正在连接</p>
+</main>
+<script>
+const video = document.querySelector('video');
+const statusLine = document.querySelector('#status');
+const target = 0.090;
+let active = null;
+let release = Promise.resolve();
+
+const metrics = Object.fromEntries(['fps', 'display-lag', 'buffer', 'bitrate', 'size'].map(id => [id, document.getElementById(id)]));
+
+function showMetrics(session) {
+  let presented = null;
+  let totalLag = 0, lagSamples = 0;
+  if (video.requestVideoFrameCallback) {
+    const onFrame = (_, frame) => {
+      if (active !== session) return;
+      presented = frame.presentedFrames;
+      // mediaTime 是该帧的起始时间。将它配到使该帧完整可解码的 HTTP 块。
+      const arrivals = session.arrivals;
+      while (arrivals.length && frame.mediaTime >= arrivals[0].end - 0.00001) arrivals.shift();
+      const batch = arrivals[0];
+      if (batch && frame.mediaTime >= batch.start - 0.00001 && frame.expectedDisplayTime >= batch.at) {
+        totalLag += frame.expectedDisplayTime - batch.at;
+        ++lagSamples;
+      }
+      session.frameCallback = video.requestVideoFrameCallback(onFrame);
+    };
+    session.frameCallback = video.requestVideoFrameCallback(onFrame);
+  }
+  let lastTime = performance.now(), lastCount = null, lastBytes = 0;
+  session.metricsTimer = setInterval(() => {
+    const now = performance.now(), elapsed = (now - lastTime) / 1000;
+    const quality = !video.requestVideoFrameCallback ? video.getVideoPlaybackQuality?.() : null;
+    const count = presented ?? (quality ? quality.totalVideoFrames - quality.droppedVideoFrames : null);
+    const visible = !document.hidden && !video.paused && video.readyState >= 2;
+    metrics.fps.textContent = visible && count !== null && lastCount !== null && count >= lastCount
+      ? ((count - lastCount) / elapsed).toFixed(1) + ' FPS' : '—';
+    metrics['display-lag'].textContent = visible && lagSamples ? Math.round(totalLag / lagSamples) + ' ms' : '—';
+    totalLag = 0;
+    lagSamples = 0;
+    const ranges = video.buffered;
+    let ahead = 0;
+    for (let i = 0; i < ranges.length; ++i) {
+      if (ranges.start(i) <= video.currentTime && video.currentTime <= ranges.end(i)) {
+        ahead = ranges.end(i) - video.currentTime;
+        break;
+      }
+    }
+    metrics.buffer.textContent = video.readyState >= 2 ? Math.round(ahead * 1000) + ' ms' : '—';
+    metrics.bitrate.textContent = ((session.bytes - lastBytes) * 8 / elapsed / 1e6).toFixed(2) + ' Mb/s';
+    metrics.size.textContent = video.videoWidth ? video.videoWidth + ' × ' + video.videoHeight : '—';
+    lastCount = visible ? count : null;
+    lastTime = now;
+    lastBytes = session.bytes;
+  }, 1000);
+}
+
+function stop(message = '已停止') {
+  const session = active;
+  if (!session) return;
+  active = null;
+  clearInterval(session.metricsTimer);
+  if (session.frameCallback !== undefined) video.cancelVideoFrameCallback(session.frameCallback);
+  for (const value of Object.values(metrics)) value.textContent = '—';
+  session.abort.abort();
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.playbackRate = 1;
+  URL.revokeObjectURL(session.url);
+  // 下次取流等待本会话交还槽位，避免连续按「停止、开始」时竞争同一连接。
+  release = fetch('/stream/stop?viewer=' + session.viewer, { method: 'POST', keepalive: true }).catch(() => {});
+  statusLine.textContent = message;
+}
+
+function waitFor(target, event, signal, operation) {
+  return new Promise((resolve, reject) => {
+    function cleanup() {
+      target.removeEventListener(event, done);
+      target.removeEventListener('error', failed);
+      signal.removeEventListener('abort', failed);
+    }
+    function done() { cleanup(); resolve(); }
+    function failed() { cleanup(); reject(Error('视频流已中断')); }
+    if (signal.aborted) { failed(); return; }
+    target.addEventListener(event, done);
+    target.addEventListener('error', failed);
+    signal.addEventListener('abort', failed);
+    try { operation(); } catch (error) { cleanup(); reject(error); }
+  });
+}
+
+function updatePlayback(session, ranges) {
+  if (!ranges.length) return;
+  const high = ranges.end(ranges.length - 1);
+  const ahead = high - video.currentTime;
+  if (!session.playing) {
+    if (high - ranges.start(0) < target) return;
+    session.playing = true;
+    if (ahead > target + 0.10) video.currentTime = high - target;
+    video.play().then(() => {
+      if (active === session) statusLine.textContent = '直播中';
+    }).catch(() => {
+      if (active === session) statusLine.textContent = '点击开始预览继续播放';
+    });
+    return;
+  }
+  if (document.hidden || video.paused || video.seeking) return;
+  // 短时突发靠播放速率逐渐追平。持续积压才跳到直播位置。
+  if (ahead > 0.34) {
+    session.aboveLimit ??= performance.now();
+    if (performance.now() - session.aboveLimit > 220) {
+      video.currentTime = Math.max(ranges.start(ranges.length - 1), high - target);
+      session.aboveLimit = null;
+    }
+  } else {
+    session.aboveLimit = null;
+  }
+  let rate = 1;
+  if (ahead > target + 0.10) rate = 1.14;
+  else if (ahead > target + 0.045) rate = 1.075;
+  else if (ahead > target + 0.020) rate = 1.025;
+  else if (ahead < target - 0.025) rate = 0.95;
+  if (video.playbackRate !== rate) video.playbackRate = rate;
+}
+
+async function start() {
+  if (active) {
+    if (active.playing) video.play().catch(() => {});
+    return;
+  }
+  const Source = window.MediaSource || window.ManagedMediaSource;
+  if (!Source) {
+    statusLine.textContent = '此浏览器不支持 Media Source';
+    return;
+  }
+  const source = new Source();
+  const session = { abort: new AbortController(), viewer: Math.random().toString(36).slice(2),
+                    url: URL.createObjectURL(source), playing: false, aboveLimit: null,
+                    bytes: 0, arrivals: [], receivedEnd: 0 };
+  active = session;
+  showMetrics(session);
+  statusLine.textContent = '正在连接';
+  const signal = session.abort.signal;
+  try {
+    await waitFor(source, 'sourceopen', signal, () => { video.src = session.url; });
+    await release;
+    const response = await fetch('/stream.mp4?viewer=' + session.viewer, { signal, cache: 'no-store' });
+    if (response.status === 503) throw Error('已有客户端正在预览');
+    if (!response.ok || !response.body) throw Error('无法连接摄像头');
+    const mime = 'video/mp4; codecs="' + response.headers.get('X-Video-Codec') + '"';
+    if (!Source.isTypeSupported(mime)) throw Error('浏览器不支持此 H.264 视频');
+    const buffer = source.addSourceBuffer(mime);
+    // 单轨直播在关键帧处起播、跳过积压后，按到达顺序衔接到当前播放时间轴。
+    buffer.mode = 'sequence';
+    source.duration = Infinity;
+    if ('playoutLatencyHint' in video) video.playoutLatencyHint = target;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const receivedAt = performance.now();
+      session.bytes += value.byteLength;
+      // MSE 接受跨 HTTP 读取边界的 fMP4，上一段载入后再提交下一段。
+      await waitFor(buffer, 'updateend', signal, () => buffer.appendBuffer(value));
+      const ranges = buffer.buffered;
+      if (ranges.length) {
+        const end = ranges.end(ranges.length - 1);
+        const start = Math.max(session.receivedEnd, ranges.start(ranges.length - 1));
+        if (end > start) session.arrivals.push({ start, end, at: receivedAt });
+        session.receivedEnd = end;
+        // 后台页面可能长时间没有显示回调，只保留近期可与画面匹配的数据。
+        if (session.arrivals.length > 120) session.arrivals.shift();
+      }
+      updatePlayback(session, buffer.buffered);
+      if (buffer.buffered.length && video.currentTime - buffer.buffered.start(0) > 12) {
+        await waitFor(buffer, 'updateend', signal, () => buffer.remove(buffer.buffered.start(0), video.currentTime - 5));
+      }
+    }
+    if (active === session) stop('视频流已结束，可重新开始');
+  } catch (error) {
+    if (active === session) stop(error.message + '，可重新开始');
+  }
+}
+
+video.addEventListener('error', () => { if (active && video.error) stop('解码失败，可重新开始'); });
+document.querySelector('#start').onclick = start;
+document.querySelector('#stop').onclick = () => stop();
+window.addEventListener('pagehide', () => stop());
+start();
+</script>
+</html>

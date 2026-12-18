@@ -1,0 +1,28 @@
+{
+  "screen": "brightness",
+  "w": 480,
+  "h": 640,
+  "screen_bg": "#142235",
+  "objects": [
+    {
+      "type": "slider",
+      "parent": -1,
+      "name": "backlight",
+      "x": 60,
+      "y": 292,
+      "w": 360,
+      "h": 56,
+      "min": 10,
+      "max": 100,
+      "value": 50,
+      "track_size": 14,
+      "radius": 22,
+      "bg_color": "#586D82",
+      "fg_color": "#49CCBF",
+      "knob_color": "#F8FAFC",
+      "events": [
+        { "event": "value", "action": "call", "callback": "set_brightness" }
+      ]
+    }
+  ]
+}

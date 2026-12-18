@@ -1,0 +1,11 @@
+config WT_BSP_BOARD_HAS_DVP
+    bool
+
+config WT_BSP_ENABLE_DVP
+    bool "Enable DVP camera"
+    depends on WT_BSP_BOARD_HAS_DVP && IDF_TARGET_ESP32S31 && SOC_LCDCAM_CAM_SUPPORTED
+
+config WT_BSP_DEP_DVP
+    string
+    default "y" if WT_BSP_ENABLE_DVP
+    default "n"

@@ -1,0 +1,13 @@
+dependencies:
+  media_button:
+    path: ../../common_components/media_button
+    require: private
+  media_color:
+    path: ../../common_components/media_color
+    require: private
+  media_dvp:
+    path: ../../common_components/media_dvp
+    require: private
+  media_rgb:
+    path: ../../common_components/media_rgb
+    require: private

@@ -1,0 +1,11 @@
+config WT_BSP_BOARD_HAS_DSI
+    bool
+
+config WT_BSP_ENABLE_DSI
+    bool "Enable MIPI DSI display"
+    depends on WT_BSP_BOARD_HAS_DSI && SOC_MIPI_DSI_SUPPORTED
+
+config WT_BSP_DEP_DSI
+    string
+    default "y" if WT_BSP_ENABLE_DSI
+    default "n"

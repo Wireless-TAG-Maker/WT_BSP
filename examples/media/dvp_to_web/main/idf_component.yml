@@ -1,0 +1,13 @@
+dependencies:
+  media_dvp:
+    path: ../../common_components/media_dvp
+    require: private
+  media_jpeg_encoder:
+    path: ../../common_components/media_jpeg_encoder
+    require: private
+  media_multipart:
+    path: ../../common_components/media_multipart
+    require: private
+  media_web:
+    path: ../../common_components/media_web
+    require: private

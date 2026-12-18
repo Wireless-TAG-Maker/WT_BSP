@@ -1,0 +1,7 @@
+license: Apache-2.0
+
+dependencies:
+  idf: ">=6.1"
+  kevincoooool/esp_lcd_st7102:
+    version: "1.0.4"
+    require: private

@@ -1,5 +1,0 @@
-if(CONFIG_WT_BSP_BOARD_WT9932S31_TINY)
-    list(APPEND WT_BSP_BOARD_INCLUDE_DIRS "${CMAKE_CURRENT_LIST_DIR}")
-    list(APPEND WT_BSP_BOARD_FEATURES board button rgb sdmmc usb_device_cdc usb_device_uvc camera)
-    list(APPEND WT_BSP_BOARD_SRCS "${CMAKE_CURRENT_LIST_DIR}/board.c")
-endif()

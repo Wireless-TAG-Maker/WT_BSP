@@ -1,0 +1,6 @@
+https://github.com/mushBrainDave/esp32-p4-imx-camera
+Revision: c4ffe8da924fa9d329701e1c056d20241e6d946d
+Path: components/esp_cam_sensor_imx/examples/imx708_wifi_video/components/imx_fmp4
+
+Local changes: optional full-range BT.601 colr box, IDR detection for stream
+recovery, public API documentation, and validation of lengths and buffers.

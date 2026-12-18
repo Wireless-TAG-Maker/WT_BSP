@@ -1,0 +1,16 @@
+dependencies:
+  media_csi:
+    path: ../../common_components/media_csi
+    require: private
+  media_h264_encoder:
+    path: ../../common_components/media_h264_encoder
+    require: private
+  media_fmp4:
+    path: ../../common_components/media_fmp4
+    require: private
+  media_web:
+    path: ../../common_components/media_web
+    require: private
+  espressif/esp_ipa:
+    version: "2.5.0"
+    require: private

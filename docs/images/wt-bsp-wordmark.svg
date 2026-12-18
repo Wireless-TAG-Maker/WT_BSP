@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="438" height="88" viewBox="-3 -4 438 88" role="img" aria-labelledby="wordmark-title">
+  <title id="wordmark-title">WT-BSP</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .wt-letters { fill: #F1EAF6; }
+      .wt-hyphen { fill: #BF89EB; }
+    }
+  </style>
+  <g class="wt-letters" fill="#302538">
+    <path d="M0 0h17l16 58 14-43h14l15 43L92 0h17L86 80H68L54 38 40 80H22Z"/>
+    <path d="M113 0h68l-4 14h-22v66h-16V14h-26Z"/>
+    <path fill-rule="evenodd" d="M219 0h35c17 0 26 8 26 21 0 8-4 14-11 17 9 3 14 9 14 19 0 15-11 23-28 23h-36Zm16 13v19h18c7 0 11-3 11-10 0-6-4-9-11-9Zm0 32v22h19c9 0 13-4 13-11s-4-11-13-11Z"/>
+    <path d="m355 8-7 12c-6-5-14-8-22-8-10 0-15 3-15 9s6 8 19 11c18 4 28 10 28 24 0 15-13 25-32 25-13 0-25-4-33-11l7-13c8 7 17 11 27 11s15-4 15-10-6-8-19-11c-18-4-28-10-28-24 0-15 12-24 31-24 12 0 22 3 29 9Z"/>
+    <path fill-rule="evenodd" d="M370 0h32c19 0 30 10 30 26s-11 27-30 27h-16v27h-16Zm16 14v25h15c10 0 15-5 15-13s-5-12-15-12Z"/>
+  </g>
+  <path class="wt-hyphen" fill="#501287" d="M183 33h26l-4 14h-26Z"/>
+</svg>

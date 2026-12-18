@@ -1,0 +1,20 @@
+menu "SDMMC Benchmark Configuration"
+
+    choice EXAMPLE_SDMMC_SPEED
+        prompt "SDMMC bus speed"
+        depends on !IDF_TARGET_ESP32P4
+        default EXAMPLE_SDMMC_SPEED_DEFAULT
+
+        config EXAMPLE_SDMMC_SPEED_DEFAULT
+            bool "Default Speed (20 MHz)"
+
+        config EXAMPLE_SDMMC_SPEED_HIGH
+            bool "High Speed (40 MHz)"
+    endchoice
+
+    config EXAMPLE_SDMMC_BENCHMARK_SMALL_WRITES
+        bool "Use 4 KiB benchmark writes"
+        help
+            Use 4 KiB writes in place of 64 KiB writes. Read transfers remain 64 KiB.
+
+endmenu
