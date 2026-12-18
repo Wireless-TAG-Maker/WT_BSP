@@ -40,8 +40,6 @@
 #define SD_MOUNT_PATH "/data"
 #define SETTINGS_PATH SD_MOUNT_PATH "/wifi_provisioning.json"
 
-#define DEFAULT_DEVICE_NAME "wt-s31"
-
 /* ==================== [Typedefs] ========================================== */
 
 /* ==================== [Static Prototypes] ================================= */
@@ -82,7 +80,7 @@ void app_main(void)
     const wt_wifi_provisioning_config_t config = {
         .board_name = wt_bsp_board_get_name(board),
         .board_version = wt_bsp_board_get_version_str(board),
-        .device_name = DEFAULT_DEVICE_NAME,
+        .device_name = CONFIG_WT_WIFI_PROV_EXAMPLE_DEVICE_NAME,
         .ap_ssid = CONFIG_WT_WIFI_PROV_EXAMPLE_HOTSPOT_NAME,
         .ap_password = CONFIG_WT_WIFI_PROV_EXAMPLE_HOTSPOT_PASSWORD,
         .fs_path = fs_path,
