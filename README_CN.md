@@ -14,18 +14,20 @@
 <h1 align="center">Wireless-Tag TINY 开发板支持包</h1>
 
 <p align="center">
-  ESP-IDF v6.1+ &nbsp;·&nbsp; 4 款开发板 &nbsp;·&nbsp; <a href="LICENSE">Apache-2.0</a>
+  ESP-IDF v6.1+ &nbsp;·&nbsp; 8 款开发板 &nbsp;·&nbsp; <a href="LICENSE">Apache-2.0</a>
 </p>
 
 选好启明云端 TINY 板型后，即可按设备名使用板载外设。可以先读 BOOT 按键、点亮 RGB 灯，再按板卡支持的接口尝试摄像头取景、触摸显示和 Wi-Fi 联网。
 
 ## 快速上手
 
-仓库示例使用 ESP-IDF v6.1 验证。打开已激活的 ESP-IDF 终端，进入本仓库根目录。四款板卡都用 USB 数据线连接板上标有 **FUSB** 的接口，给主控烧录固件并读取日志。[ESP-IDF 安装指南](https://docs.espressif.com/projects/esp-idf/zh_CN/v6.1/esp32/get-started/index.html)
+打开已激活的 [ESP-IDF v6.1 终端](https://docs.espressif.com/projects/esp-idf/zh_CN/v6.1/esp32/get-started/index.html)，进入本仓库根目录。给主控烧录固件和读取日志时，C2、C3、C5、C61 用 USB 数据线连接 **J4**（USB-C 经 CH343P 转 UART0），S31 和 P4 系列连接 **FUSB**。
 
 ### 构建与选板
 
 从 Hello World 入手。运行 `set-board` 后输入实际板型的编号，看到 `Selected` 后继续构建和烧录。将 `PORT` 替换为电脑识别的串口。
+
+**切换芯片前，请先将需要保留的固件和日志移出构建目录。** `set-board` 跨芯片时会自动执行 `fullclean`，清空当前构建目录（默认 `build`，可用 `-B` 指定），保留工程的 `managed_components`。同一芯片换板或重复选板时保留构建缓存。自定义 `sdkconfig` 请放在构建目录之外。
 
 ```sh
 cd examples/get-started/hello_world
@@ -37,6 +39,23 @@ idf.py -p PORT flash monitor
 启动日志会显示板名和 PCB 硬件版本。按 `Ctrl+]` 退出监视器。更换板卡时重新运行 `idf.py set-board` 并构建。要调整单个外设，可进入 `idf.py menuconfig` 的 `Component config → WT BSP` 菜单。[Hello World 示例](examples/get-started/hello_world/README.md)
 
 ## 支持的开发板
+
+### C 系列
+
+| 板卡与原理图 | IDF 目标芯片 | BOOT | UART0 TX / RX | Flash 预设 | 主晶振 |
+| --- | --- | --- | --- | --- | --- |
+| [WT9932C2-TINY](https://res.8ms.xyz/wiki_assets/WT9932C2-TINY/WT9932C2-TINY_SCH_V1.0.pdf) | `esp32c2` | GPIO9 | GPIO20 / GPIO19 | 2 MB | [26 MHz](https://wiki.wireless-tag.com/docs/zh/WT9932C2-TINY/getting_started.html) |
+| [WT9932C3-TINY](https://res.8ms.xyz/wiki_assets/WT9932C3-TINY/WT9932C3-TINY_SCH_V1.0.pdf) | `esp32c3` | GPIO9 | GPIO21 / GPIO20 | 4 MB | 40 MHz |
+| [WT9932C5-TINY](https://res.8ms.xyz/wiki_assets/WT9932C5-TINY/WT9932C5-TINY_SCH_V1.0.pdf) | `esp32c5` | GPIO28 | GPIO11 / GPIO12 | 4 MB | 自动识别 |
+| [WT9932C61-TINY](https://res.8ms.xyz/wiki_assets/WT9932C61-TINY/WT9932C61-TINY_SCH_V1.1.pdf) | `esp32c61` | GPIO9 | GPIO11 / GPIO10 | 4 MB | 40 MHz |
+
+四款板卡的硬件版本均取原理图标题栏中的 **V1.0**。请按实装模组核对 Flash 容量，PSRAM 默认关闭。
+
+四款板卡均在 GPIO6 接一颗 WS2812（GRB 色序）。[RGB 灯珠](examples/peripherals/rgb/README.md)在 C3、C5 上使用 RMT，在 C2、C61 上工作期间独占 SPI2。J6 是低电平有效的 [BOOT 按键](examples/peripherals/button/README.md)，板上已有 10 kΩ 上拉电阻。J5 用于复位。
+
+除了按键和 RGB，四款板卡还支持 [Hello World](examples/get-started/hello_world/README.md)、[连接三个管线节点](examples/get-started/pipeline_basic/README.md)和两个片上 Wi-Fi 示例。[网页配网](examples/network/wifi_provisioning/README.md)将设置存入 NVS，[Wi-Fi iPerf](examples/benchmark/wifi_iperf/README.md)通过 UART0 接收测速命令。
+
+### S31 和 P4 系列
 
 | Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4X-TINY | WT9932P4C61-TINY |
 | --- | --- | --- | --- | --- |
@@ -57,7 +76,7 @@ idf.py -p PORT flash monitor
 | P4C61-TINY | ST7102 · 2.8 英寸 · DSI · **同向**排线 | SC2336 · CSI · **异向**排线。[配件对照图](https://res.8ms.xyz/wiki_assets/Firmware/p4c61-tiny-use-flash_download_tool/wt9932p4c61-tiny-factory-test-accessories.png) |
 | S31-TINY | 暂未适配 | GC2145 · DVP · 将模组自带的软排直接插入 **FPC2**，**金属触点朝向 PCB**。[实物接线图](https://res.8ms.xyz/wiki_assets/WT9932S31-TINY/getting_started/connect-HUSB-V1.0.jpg) |
 
-四款板卡均提供 RGB 灯、BOOT 按键和四线 SDMMC 接口。P4-TINY 和 P4X-TINY 出厂未焊接 J5 卡槽，使用 microSD 前需要补齐卡槽和配套阻容。构建 P4 固件时请选准确板名，P4、P4X、P4C61 预设的最低芯片版本依次为 v1.0、v3.0、v3.1。[SDMMC 补焊说明与开源硬件链接](examples/peripherals/sdmmc/README.md)
+S31 和 P4 系列均提供 RGB 灯、BOOT 按键和四线 SDMMC 接口。P4-TINY 和 P4X-TINY 出厂未焊接 J5 卡槽，使用 microSD 前需要补齐卡槽和配套阻容。构建 P4 固件时请选准确板名，P4、P4X、P4C61 预设的最低芯片版本依次为 v1.0、v3.0、v3.1。[SDMMC 补焊说明与开源硬件链接](examples/peripherals/sdmmc/README.md)
 
 要开发 P4C61-TINY 上的 ESP32-C61，先通过 FUSB 给 P4 烧录桥固件，再将数据线换到 HUSB 烧录 C61 和查看日志。[用 P4 烧录板载 C61](examples/get-started/p4_flash_c61/README.md)
 
@@ -89,7 +108,7 @@ flowchart LR
 | GC2145 实时输出（S31） | [USB UVC 摄像头](examples/media/dvp_to_uvc/README.md) · [网页预览](examples/media/dvp_to_web/README.md) · [板载 RGB 取色](examples/media/dvp_to_rgb/README.md) |
 | GC2145 录制到 microSD | [AVI](examples/media/dvp_save_avi/README.md) · [MJPEG](examples/media/dvp_save_mjpeg/README.md) |
 | 屏幕播放短片 | [构建时转换 MP4，从 Flash 循环播放 MJPEG](examples/media/mjpeg_to_dsi/README.md) |
-| 原生 Wi-Fi（S31） | [通过网页配网](examples/network/wifi_provisioning/README.md) |
+| 原生 Wi-Fi（C2 / C3 / C5 / C61 / S31） | [通过网页配网](examples/network/wifi_provisioning/README.md) |
 | ESP-Hosted Wi-Fi（P4C61） | [连接路由器（STA）](examples/network/esp_hosted_sta/README.md) · [创建热点（AP）](examples/network/esp_hosted_ap/README.md) · [网页配网](examples/network/esp_hosted_provisioning/README.md) |
 | 性能测试 | [SDMMC 吞吐量](examples/benchmark/sdmmc/README.md) · [DSI 扫描与换帧](examples/benchmark/dsi/README.md) · [CSI 采集](examples/benchmark/csi/README.md) · [DVP 采集](examples/benchmark/dvp/README.md) · [Wi-Fi iPerf](examples/benchmark/wifi_iperf/README.md) |
 
@@ -145,6 +164,8 @@ void app_main(void)
 idf.py merge-bin -o firmware.bin
 esp-emu --chip esp32s31 --firmware build/firmware.bin
 ```
+
+仿真 C3 或 C5 时，先为对应板型构建，再将命令中的 `esp32s31` 换为 `esp32c3` 或 `esp32c5`，使用默认的 UART0 控制台。[esp-emu v1.6.0](https://github.com/espressif/esp-emulator/blob/v1.6.0/docs/guides/CLI.md) 尚不支持 C2 和 C61，这两款请通过 J4 连接实板验证。
 
 ### S31 实板验证
 

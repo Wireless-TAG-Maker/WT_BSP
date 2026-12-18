@@ -84,15 +84,31 @@ foreach(setting IN LISTS settings)
     endif()
 endforeach()
 
+if(NOT target STREQUAL CURRENT_TARGET)
+    # Protect the project and sdkconfig, including symlinks into the build tree.
+    file(REAL_PATH "${BUILD_DIR}" build_root)
+    foreach(path IN ITEMS "${PROJECT_DIR}" "${SDKCONFIG}")
+        file(REAL_PATH "${path}" resolved_path)
+        cmake_path(IS_PREFIX BUILD_DIR "${path}" NORMALIZE in_build)
+        cmake_path(IS_PREFIX build_root "${resolved_path}" NORMALIZE resolves_in_build)
+        if(in_build OR resolves_in_build)
+            message(FATAL_ERROR "Cannot run fullclean: ${path} must be outside ${BUILD_DIR}.")
+        endif()
+    endforeach()
+
+    # Clean all target-specific outputs before changing sdkconfig. Disable the
+    # component manager only for fullclean so it keeps managed_components.
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env IDF_COMPONENT_MANAGER=0
+                "${PYTHON}" "$ENV{IDF_PATH}/tools/idf.py" -C "${PROJECT_DIR}" -B "${BUILD_DIR}" fullclean
+        WORKING_DIRECTORY "${PROJECT_DIR}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 if(changed_settings)
     string(JOIN "\n" config ${settings})
     file(COPY_FILE "${SDKCONFIG}" "${SDKCONFIG}.old" ONLY_IF_DIFFERENT)
     file(WRITE "${SDKCONFIG}.tmp" "${config}\n")
-    if(NOT target STREQUAL CURRENT_TARGET)
-        # Leave the active build logs in place while invalidating both CMake configurations.
-        file(REMOVE_RECURSE "${BUILD_DIR}/CMakeFiles" "${BUILD_DIR}/bootloader" "${BUILD_DIR}/bootloader-prefix")
-        file(REMOVE "${BUILD_DIR}/CMakeCache.txt")
-    endif()
     file(RENAME "${SDKCONFIG}.tmp" "${SDKCONFIG}")
 endif()
 message("Selected ${board} (${target}).")

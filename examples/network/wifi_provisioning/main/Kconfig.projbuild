@@ -2,10 +2,24 @@ menu "Wi-Fi provisioning example"
 
     config WT_WIFI_PROV_EXAMPLE_HOTSPOT_NAME
         string "Initial provisioning hotspot name"
-        default "WT-Setup-31"
+        default "WT-Setup-31" if IDF_TARGET_ESP32S31
+        default "WT-Setup-C2" if IDF_TARGET_ESP32C2
+        default "WT-Setup-C3" if IDF_TARGET_ESP32C3
+        default "WT-Setup-C5" if IDF_TARGET_ESP32C5
+        default "WT-Setup-C61" if IDF_TARGET_ESP32C61
+        default "WT-Setup"
         help
             WPA2 provisioning hotspot SSID used before settings are saved.
             The SSID can have at most 32 bytes.
+
+    config WT_WIFI_PROV_EXAMPLE_DEVICE_NAME
+        string
+        default "wt-s31" if IDF_TARGET_ESP32S31
+        default "wt-c2" if IDF_TARGET_ESP32C2
+        default "wt-c3" if IDF_TARGET_ESP32C3
+        default "wt-c5" if IDF_TARGET_ESP32C5
+        default "wt-c61" if IDF_TARGET_ESP32C61
+        default "wt-device"
 
     config WT_WIFI_PROV_EXAMPLE_HOTSPOT_PASSWORD
         string "Initial provisioning hotspot password"

@@ -10,6 +10,8 @@
 
 ## 支持范围
 
+WT9932C2-TINY、WT9932C3-TINY、WT9932C5-TINY 和 WT9932C61-TINY 支持板卡信息、RGB、BOOT 按键和片上 Wi-Fi。四款板的 GPIO6 均接一颗 WS2812。C2、C61 的 RGB 驱动工作期间独占 SPI2，C3、C5 使用 RMT。J6 低电平有效，板上已有外部上拉，C5 接 GPIO28，其余三款接 GPIO9。[板卡原理图与预设](README_CN.md#c-系列)
+
 支持 WT9932S31-TINY、WT9932P4-TINY、WT9932P4C61-TINY 和 WT9932P4X-TINY 的板卡信息、四线 SDMMC、RGB 和按键。板级接线以对应型号和硬件版本的原理图为依据。
 
 WT9932P4-TINY、WT9932P4C61-TINY 和 WT9932P4X-TINY 支持配套 ST7102 显示屏的 ST7123 触摸控制器，也可通过 MIPI CSI 接入外置摄像头。
@@ -70,7 +72,9 @@ idf.py build
 
 `idf.py set-board` 运行 BSP 注册的 CMake 目标。脚本扫描 `boards/*/board.json`，按示例的 `sdkconfig.defaults` 启用的外设筛选可选板卡。 [选板实现](components/wt_bsp/set_board.cmake)
 
-选板后，脚本从 `board.json` 读取目标芯片，从目录名推导板卡选项，再读取板卡目录的 `sdkconfig.defaults`（如有）。当前工程配置与选板预设不一致时，脚本将原 `sdkconfig` 备份为 `sdkconfig.old`，并用选板预设生成工程的 `sdkconfig`。目标芯片改变时，脚本清理应用和 bootloader 的配置缓存。后续构建使用工程目录的 `sdkconfig.defaults` 补齐未设置的选项。
+选板后，脚本从 `board.json` 读取目标芯片，从目录名推导板卡选项，再读取板卡目录的 `sdkconfig.defaults`（如有）。跨芯片时先对当前构建目录执行 `idf.py fullclean`，仅在清理子进程中设置 `IDF_COMPONENT_MANAGER=0`，保留工程的 `managed_components`。同一芯片换板或重复选板时跳过清理。构建目录不得包含工程目录或 `SDKCONFIG` 文件，脚本会同时检查原始路径和符号链接解析后的路径。
+
+当前工程配置与选板预设不一致时，脚本将原 `sdkconfig` 备份为 `sdkconfig.old`，并用选板预设生成工程的 `sdkconfig`。清理失败时保留原配置和已有备份。后续构建使用工程目录的 `sdkconfig.defaults` 补齐未设置的选项。
 
 如果已有构建目录提示找不到 `set-board` 目标，运行一次 `idf.py reconfigure` 再选板。
 
@@ -304,6 +308,6 @@ WT9932P4C61-TINY 和 WT9932P4X-TINY 采用相同步骤生成虚拟 eFuse，将 `
 
 ### 开发验证
 
-修改公共选板逻辑或添加板卡时，验证选板与源码收集。修改外设支持时验证启用和关闭配置，并检查相应外设的清理流程。实板烧录使用对应板卡的 USB Serial/JTAG 接口和已授权的设备端口。 [S31 实板验证](README.md#s31-实板验证)
+修改公共选板逻辑或添加板卡时，验证选板与源码收集。修改外设支持时验证启用和关闭配置，并检查相应外设的清理流程。实板烧录使用已授权的设备端口。C2、C3、C5、C61 通过 J4 的 CH343P 连接 UART0，S31 和 P4 系列主控使用 FUSB 的 USB Serial/JTAG 接口。[S31 实板验证](README.md#s31-实板验证)
 
 构建产物、`sdkconfig`、依赖锁文件和临时测试板不进入源码。

@@ -14,20 +14,22 @@
 <h1 align="center">Wireless-Tag TINY Board Support Package</h1>
 
 <p align="center">
-  ESP-IDF v6.1+ &nbsp;·&nbsp; 4 development boards &nbsp;·&nbsp; <a href="LICENSE">Apache-2.0</a>
+  ESP-IDF v6.1+ &nbsp;·&nbsp; 8 development boards &nbsp;·&nbsp; <a href="LICENSE">Apache-2.0</a>
 </p>
 
 Select your TINY board and use its wired peripherals by name. Start with the BOOT button or RGB LED, then try camera capture, touch displays and Wi-Fi on boards that support them.
 
 ## Getting started
 
-The examples are validated with ESP-IDF v6.1. Open an activated ESP-IDF terminal at the root of this checkout. On all four boards, connect a USB data cable to the port marked **FUSB** to flash the main MCU and read its logs. [ESP-IDF installation guide](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/get-started/index.html)
+Open an [ESP-IDF v6.1 terminal](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/get-started/index.html) at the root of this checkout. To flash the main MCU and read its logs, connect a USB data cable to **J4** (USB-C, CH343P to UART0) on the C2, C3, C5 or C61, or to **FUSB** on the S31 and P4 boards.
 
 <a name="构建与选板"></a>
 
 ### Select a board and build
 
 Start with Hello World. Run `set-board` and enter the number printed for your board. After `Selected` appears, build and flash. Replace `PORT` with the serial port on your computer.
+
+**Save any firmware and logs you need before switching chips.** When the chip changes, `set-board` automatically runs `fullclean` on the active build directory (`build` by default, or the path set with `-B`). It preserves the project's `managed_components`. Selecting a board with the same chip keeps the build cache. Keep custom `sdkconfig` files outside the build directory.
 
 ```sh
 cd examples/get-started/hello_world
@@ -39,6 +41,23 @@ idf.py -p PORT flash monitor
 The startup message contains the board name and PCB version. Press `Ctrl+]` to exit the monitor. When switching boards, run `idf.py set-board` again and rebuild. Use `idf.py menuconfig` to change individual peripherals under `Component config → WT BSP`. [Hello World](examples/get-started/hello_world/README.md)
 
 ## Supported boards
+
+### C series
+
+| Board and schematic | IDF target | BOOT | UART0 TX / RX | Flash preset | Main crystal |
+| --- | --- | --- | --- | --- | --- |
+| [WT9932C2-TINY](https://res.8ms.xyz/wiki_assets/WT9932C2-TINY/WT9932C2-TINY_SCH_V1.0.pdf) | `esp32c2` | GPIO9 | GPIO20 / GPIO19 | 2 MB | [26 MHz](https://wiki.wireless-tag.com/docs/en/WT9932C2-TINY/getting_started.html) |
+| [WT9932C3-TINY](https://res.8ms.xyz/wiki_assets/WT9932C3-TINY/WT9932C3-TINY_SCH_V1.0.pdf) | `esp32c3` | GPIO9 | GPIO21 / GPIO20 | 4 MB | 40 MHz |
+| [WT9932C5-TINY](https://res.8ms.xyz/wiki_assets/WT9932C5-TINY/WT9932C5-TINY_SCH_V1.0.pdf) | `esp32c5` | GPIO28 | GPIO11 / GPIO12 | 4 MB | Auto |
+| [WT9932C61-TINY](https://res.8ms.xyz/wiki_assets/WT9932C61-TINY/WT9932C61-TINY_SCH_V1.1.pdf) | `esp32c61` | GPIO9 | GPIO11 / GPIO10 | 4 MB | 40 MHz |
+
+The four board definitions use hardware revision **V1.0** from the schematic title blocks. Check the flash preset against the fitted module. PSRAM is disabled by default.
+
+Each board has one WS2812 (GRB) on GPIO6. The [RGB LED](examples/peripherals/rgb/README.md) uses RMT on C3 and C5. On C2 and C61, the RGB driver reserves SPI2 exclusively while active. The [BOOT button](examples/peripherals/button/README.md) at J6 is active low with a 10 kΩ external pull-up. J5 resets the chip.
+
+Along with the button and RGB examples, all four boards support [Hello World](examples/get-started/hello_world/README.md), [the basic pipeline](examples/get-started/pipeline_basic/README.md) and two native Wi-Fi examples. [Browser provisioning](examples/network/wifi_provisioning/README.md) stores settings in NVS. [Wi-Fi iPerf](examples/benchmark/wifi_iperf/README.md) accepts commands over UART0.
+
+### S31 and P4 series
 
 | Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4X-TINY | WT9932P4C61-TINY |
 | --- | --- | --- | --- | --- |
@@ -59,7 +78,7 @@ For the supplied modules, lay the ribbon flat and compare the **exposed metal co
 | P4C61-TINY | 2.8-inch ST7102 · DSI · contacts on the **same side** | SC2336 · CSI · contacts on **opposite sides**. [Kit photo](https://res.8ms.xyz/wiki_assets/Firmware/p4c61-tiny-use-flash_download_tool/wt9932p4c61-tiny-factory-test-accessories.png) |
 | S31-TINY | No BSP display support yet | GC2145 · DVP · insert the module’s own flex tail directly into **FPC2**, with the **contacts facing the PCB**. [Wiring photo](https://res.8ms.xyz/wiki_assets/WT9932S31-TINY/getting_started/connect-HUSB-V1.0.jpg) |
 
-All four boards provide an RGB LED, a BOOT button and a four-bit SDMMC interface. On P4-TINY and P4X-TINY, fit the J5 socket and its resistors and capacitors before using microSD. Select the exact board when building P4 firmware. The presets set minimum chip revisions of 1.0 for P4, 3.0 for P4X and 3.1 for P4C61. [SDMMC assembly notes](examples/peripherals/sdmmc/README.md)
+The S31 and P4 boards provide an RGB LED, a BOOT button and a four-bit SDMMC interface. On P4-TINY and P4X-TINY, fit the J5 socket and its resistors and capacitors before using microSD. Select the exact board when building P4 firmware. The presets set minimum chip revisions of 1.0 for P4, 3.0 for P4X and 3.1 for P4C61. [SDMMC assembly notes](examples/peripherals/sdmmc/README.md)
 
 To program the onboard ESP32-C61 on the P4C61-TINY, first install the bridge on the P4 through FUSB, then move the cable to HUSB to flash and monitor the C61. [P4-to-C61 flashing guide](examples/get-started/p4_flash_c61/README.md)
 
@@ -91,7 +110,7 @@ Each guide lists supported boards, required peripherals and build steps. The exa
 | GC2145 live output (S31) | [USB UVC](examples/media/dvp_to_uvc/README.md) · [Web preview](examples/media/dvp_to_web/README.md) · [Show scene color on the LED](examples/media/dvp_to_rgb/README.md) |
 | GC2145 recording to microSD | [AVI](examples/media/dvp_save_avi/README.md) · [MJPEG](examples/media/dvp_save_mjpeg/README.md) |
 | Play a clip on the display | [Convert an MP4 at build time and play MJPEG from flash](examples/media/mjpeg_to_dsi/README.md) |
-| Native Wi-Fi (S31) | [Set up Wi-Fi from a browser](examples/network/wifi_provisioning/README.md) |
+| Native Wi-Fi (C2 / C3 / C5 / C61 / S31) | [Set up Wi-Fi from a browser](examples/network/wifi_provisioning/README.md) |
 | ESP-Hosted Wi-Fi (P4C61) | [Join a network (STA)](examples/network/esp_hosted_sta/README.md) · [Create an access point (AP)](examples/network/esp_hosted_ap/README.md) · [Browser-based provisioning](examples/network/esp_hosted_provisioning/README.md) |
 | Benchmarks | [SDMMC throughput](examples/benchmark/sdmmc/README.md) · [DSI scan and swap rates](examples/benchmark/dsi/README.md) · [CSI capture](examples/benchmark/csi/README.md) · [DVP capture](examples/benchmark/dvp/README.md) · [Wi-Fi iPerf](examples/benchmark/wifi_iperf/README.md) |
 
@@ -149,6 +168,8 @@ After building Hello World for the S31, run these commands from its example dire
 idf.py merge-bin -o firmware.bin
 esp-emu --chip esp32s31 --firmware build/firmware.bin
 ```
+
+For C3 or C5, build for that board and replace `esp32s31` with `esp32c3` or `esp32c5`. Use the default UART0 console. [esp-emu v1.6.0](https://github.com/espressif/esp-emulator/blob/v1.6.0/docs/guides/CLI.md) has no C2 or C61 target. Run those builds on the corresponding boards through J4.
 
 <a name="s31-实板验证"></a>
 

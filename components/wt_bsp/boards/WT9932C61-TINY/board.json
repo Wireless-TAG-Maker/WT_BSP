@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "target": "esp32c61",
+  "version": [1, 0],
+  "devices": [
+    {
+      "name": "RGB",
+      "driver": "rgb",
+      "config": {
+        "gpio_num": 6,
+        "led_count": 1,
+        "model": "ws2812",
+        "order": "grb",
+        "invert_out": false
+      }
+    },
+    {
+      "name": "BUTTON",
+      "driver": "button",
+      "config": {
+        "gpio_num": 9,
+        "active_level": 0,
+        "enable_pull": false
+      }
+    }
+  ]
+}

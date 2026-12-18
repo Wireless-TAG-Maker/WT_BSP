@@ -1,7 +1,7 @@
 /**
  * @file wifi_iperf.c
  * @author Wireless-Tag
- * @brief 通过 USB 串口运行 iPerf，测量板卡在 Wi-Fi 热点或站点模式下的吞吐量。
+ * @brief 通过串口运行 iPerf，测量板卡在 Wi-Fi 热点或站点模式下的吞吐量。
  * @version 0.1
  *
  * @copyright Copyright (c) 2026, Wireless-Tag. All rights reserved.
@@ -17,8 +17,9 @@
 #if !defined(CONFIG_ESP_WIFI_SOFTAP_SUPPORT) || !defined(CONFIG_LWIP_DHCPS)
 #error "Enable Wi-Fi SoftAP and the DHCP server for this benchmark. See README.md."
 #endif
-#if !defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
-#error "Select USB Serial/JTAG as the primary console for the iPerf prompt. See README.md."
+#if !defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG) && !defined(CONFIG_ESP_CONSOLE_UART_DEFAULT) && \
+    !defined(CONFIG_ESP_CONSOLE_UART_CUSTOM)
+#error "Select UART or USB Serial/JTAG as the primary console for the iPerf prompt. See README.md."
 #endif
 
 #include "esp_check.h"
@@ -66,7 +67,7 @@ void app_main(void)
     ESP_RETURN_VOID_ON_ERROR(esp_netif_init(), TAG, "Initialize network interfaces");
     ESP_RETURN_VOID_ON_ERROR(esp_event_loop_create_default(), TAG, "Create default event loop");
 
-    /* P4C61 的 BSP 在此从板卡清单配置 SDIO 并连接协处理器，S31 使用片上 Wi-Fi。 */
+    /* 使用 ESP-Hosted 时，BSP 在此按板卡清单配置 SDIO 并连接协处理器。 */
     ESP_RETURN_VOID_ON_ERROR(wt_bsp_init(), TAG, "Initialize BSP");
     ESP_LOGI(TAG, "Board %s, Wi-Fi role %s", wt_bsp_board_get_name(wt_bsp_get_board()),
              BENCH_WIFI_MODE == WIFI_MODE_AP ? "AP" : "STA");
@@ -110,8 +111,14 @@ static esp_err_t start_benchmark(void)
     esp_console_repl_t *repl;
     esp_console_repl_config_t console = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     console.prompt = "iperf>";
+#if defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
     esp_console_dev_usb_serial_jtag_config_t usb = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     ESP_GOTO_ON_ERROR(esp_console_new_repl_usb_serial_jtag(&usb, &console, &repl), unregister_ip, TAG, "Create USB console");
+#else
+    /* 外接 USB 转串口芯片的板卡通过主控制台 UART 收发命令。 */
+    esp_console_dev_uart_config_t uart = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
+    ESP_GOTO_ON_ERROR(esp_console_new_repl_uart(&uart, &console, &repl), unregister_ip, TAG, "Create UART console");
+#endif
     ESP_GOTO_ON_ERROR(iperf_cmd_register_iperf(), delete_console, TAG, "Register iPerf command");
     ESP_GOTO_ON_ERROR(esp_wifi_start(), delete_console, TAG, "Start Wi-Fi");
     ESP_GOTO_ON_ERROR(esp_console_start_repl(repl), stop_wifi, TAG, "Start iPerf console");
