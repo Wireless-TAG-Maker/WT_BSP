@@ -1,5 +1,5 @@
-| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY |
-| ----------------- | -------------- | ------------- | ---------------- | -------------- |
+| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY | WT9932C2-TINY | WT9932C3-TINY | WT9932C5-TINY | WT9932C61-TINY |
+| ----------------- | -------------- | ------------- | ---------------- | -------------- | ------------- | ------------- | ------------- | -------------- |
 
 # 管线入门示例
 
@@ -26,7 +26,9 @@ flowchart LR
 
 ### 硬件准备
 
-准备上表中的任一板卡和一根 USB 数据线即可。WT9932S31-TINY 连接 **J2**，三款 P4 板卡连接 **FUSB**，用于烧录和查看串口输出。
+准备上表中的任一板卡和一根 USB 数据线即可。C2、C3、C5、C61-TINY 连接 **J4**，通过 CH343P 的 UART0 串口烧录和查看输出。WT9932S31-TINY 连接 **J2**，三款 P4 板卡连接 **FUSB**。
+
+C2（26 MHz）的默认监视器波特率为 74880，C3、C5 和 C61 为 115200。烧录速度单独设置。
 
 ### 配置工程
 
@@ -64,9 +66,17 @@ I (28) main_task: Returned from app_main()
 
 ## 本地仿真
 
-选板并构建后，按对应板型运行 `esp-emu`，观察上述输出。管线的数据全部来自软件，可直接在模拟器中运行。 [板卡仿真](../../../README.md#板卡仿真) · [ESP32-P4 仿真参数](../../../AGENTS.md#esp32-p4-仿真参数)
+管线的数据全部来自软件。选板并构建后，按对应芯片运行 `esp-emu`，观察上述输出。 [板卡仿真](../../../README.md#板卡仿真) · [ESP32-P4 仿真参数](../../../AGENTS.md#esp32-p4-仿真参数)
+
+例如，选择 WT9932C3-TINY 后运行以下命令。验证 WT9932C5-TINY 时，先重新选板和构建，再将 `--chip` 改为 `esp32c5`。[esp-emu v1.6.0](https://github.com/espressif/esp-emulator/tree/v1.6.0#readme) 未提供 ESP32-C2 和 ESP32-C61 模型，这两款请在实板上核对 8 个输出值。
+
+```sh
+idf.py merge-bin -o firmware.bin
+esp-emu --chip esp32c3 --firmware build/firmware.bin --console uart0
+```
 
 ## 故障排查
 
 - 如果打开监视器时已经错过数字，保持串口连接并复位板卡，即可重新看到完整输出。
+- 如果 C 系列板卡的应用没有输出，确认选择的是板上 J4 对应的 CH343P 串口，并检查控制台是否为 UART0。
 - 如果无法打开串口，核对板型、USB 接口和命令中的 `PORT`，并关闭占用该端口的程序。

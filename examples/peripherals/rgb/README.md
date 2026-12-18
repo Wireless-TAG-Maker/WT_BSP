@@ -1,5 +1,5 @@
-| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY |
-| ----------------- | -------------- | ------------- | ---------------- | -------------- |
+| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY | WT9932C2-TINY | WT9932C3-TINY | WT9932C5-TINY | WT9932C61-TINY |
+| ----------------- | -------------- | ------------- | ---------------- | -------------- | ------------- | ------------- | ------------- | -------------- |
 
 # RGB 外设示例
 
@@ -11,8 +11,16 @@
 
 准备上表中的任一板卡和一根 USB 数据线。各板均焊有一颗使用 GRB 色序的 WS2812 灯珠。
 
-- WT9932S31-TINY 连接 J2 USB Serial/JTAG，灯珠数据引脚为 GPIO19。
-- 三款 ESP32-P4 板卡连接 FUSB，灯珠数据引脚为 GPIO51。
+| 板卡 | 烧录与日志接口 | 数据引脚 | 发送方式 |
+| --- | --- | --- | --- |
+| C2、C61-TINY | J4，CH343P 转 UART0 | GPIO6 | SPI2 |
+| C3、C5-TINY | J4，CH343P 转 UART0 | GPIO6 | RMT |
+| S31-TINY | J2 USB Serial/JTAG | GPIO19 | RMT |
+| P4、P4C61、P4X-TINY | FUSB | GPIO51 | RMT |
+
+C2（26 MHz）的默认监视器波特率为 74880，C3、C5 和 C61 为 115200。烧录速度单独设置。
+
+C2 和 C61 没有 RMT，驱动使用 SPI2 在 GPIO6 上生成 WS2812 波形。灯珠没有片选信号，启用 RGB 时需独占 SPI2。
 
 ### 配置工程
 
@@ -49,3 +57,4 @@ I (1032) rgb: RGB color: blue
 
 - 构建提示缺少 `CONFIG_WT_BSP_ENABLE_RGB` 时，先按页首的 Supported Targets 表格核对所选板卡，再运行 `idf.py menuconfig`，在 `Component config → WT BSP` 启用 `Enable RGB LED`，保存后重新构建。
 - 串口有颜色日志但灯珠不亮时，核对 `BSP ready on` 后的板卡型号。型号与实物不符时，重新选板并烧录。
+- C2 或 C61 上初始化 RGB 失败时，检查其他组件是否已占用 SPI2。需要将 SPI2 用于其他设备时，在工程中关闭 RGB 功能。

@@ -1,5 +1,5 @@
-| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY |
-| ----------------- | -------------- | ------------- | ---------------- | -------------- |
+| Supported Targets | WT9932S31-TINY | WT9932P4-TINY | WT9932P4C61-TINY | WT9932P4X-TINY | WT9932C2-TINY | WT9932C3-TINY | WT9932C5-TINY | WT9932C61-TINY |
+| ----------------- | -------------- | ------------- | ---------------- | -------------- | ------------- | ------------- | ------------- | -------------- |
 
 # 板载按键示例
 
@@ -11,8 +11,16 @@
 
 准备上表中的任一板卡和一根 USB 数据线。各板均使用低电平有效的板载 BOOT 按键。
 
-- WT9932S31-TINY 连接 J2 USB Serial/JTAG，测试按键为 SW2（GPIO61）。
-- 三款 ESP32-P4 板卡连接 FUSB，测试按键为 GPIO35 上的 BOOT。
+| 板卡 | 烧录与日志接口 | BOOT 按键 |
+| --- | --- | --- |
+| C2、C3、C61-TINY | J4，CH343P 转 UART0 | J6，GPIO9 |
+| C5-TINY | J4，CH343P 转 UART0 | J6，GPIO28 |
+| S31-TINY | J2 USB Serial/JTAG | SW2，GPIO61 |
+| P4、P4C61、P4X-TINY | FUSB | GPIO35 |
+
+C2（26 MHz）的默认监视器波特率为 74880，C3、C5 和 C61 为 115200。烧录速度单独设置。
+
+J6 已接外部上拉，板卡配置关闭 GPIO 内部上拉。
 
 ### 配置工程
 
@@ -61,4 +69,5 @@ I (2210) button: Button released
 - 串口没有启动日志时，检查 USB 数据线、板卡接口和实际串口，确认 `idf.py -p PORT flash monitor` 已成功完成烧录。
 - 构建提示缺少 `CONFIG_WT_BSP_ENABLE_BUTTON` 时，先按页首的 Supported Targets 表格核对所选板卡，再运行 `idf.py menuconfig`，在 `Component config → WT BSP` 启用 `Enable button state machine`，保存后重新构建。
 - 能看到 `Polling board button` 但没有事件时，核对启动日志的板卡名，并按住该板的 BOOT 按键至少 20 ms。
+- 如果复位时一直按着 BOOT 而进入下载模式，先松开 BOOT 并复位，等应用开始轮询后再测试。
 - 为自定义板卡构建时若提示 `WT_BSP_DEVICE_BUTTON` 未定义，确认 `board.json` 中的按键设备名是 `BUTTON`。 [新增板卡](../../../AGENTS.md#新增板卡)

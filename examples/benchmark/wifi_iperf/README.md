@@ -1,9 +1,9 @@
-| Supported Targets | WT9932S31-TINY | WT9932P4C61-TINY |
-| ----------------- | -------------- | ---------------- |
+| Supported Targets | WT9932S31-TINY | WT9932P4C61-TINY | WT9932C2-TINY | WT9932C3-TINY | WT9932C5-TINY | WT9932C61-TINY |
+| ----------------- | -------------- | ---------------- | ------------- | ------------- | ------------- | -------------- |
 
 # Wi-Fi iPerf 吞吐测试
 
-通过 iPerf 2 测量开发板与电脑之间的 TCP、UDP 收发吞吐量。WT9932S31-TINY 使用片上 Wi-Fi。WT9932P4C61-TINY 在 P4 上运行 iPerf 和 TCP/IP 协议栈，通过四线 SDIO 使用板载 C61 的 Wi-Fi。两种板卡共用同一组测速命令。示例使用 ESP-IDF 控制台和乐鑫的 `espressif/iperf-cmd` 组件。[ESP-IDF Wi-Fi iPerf 示例](https://github.com/espressif/esp-idf/tree/v6.1/examples/wifi/iperf) · [支持的 iPerf 命令](https://components.espressif.com/components/espressif/iperf-cmd)
+通过 iPerf 2 测量开发板与电脑之间的 TCP、UDP 收发吞吐量。四款 C 系列板卡和 WT9932S31-TINY 使用片上 Wi-Fi。WT9932P4C61-TINY 在 P4 上运行 iPerf 和 TCP/IP 协议栈，通过四线 SDIO 使用板载 C61 的 Wi-Fi。各板共用同一组测速命令。示例使用 ESP-IDF 控制台和乐鑫的 `espressif/iperf-cmd` 组件。[ESP-IDF Wi-Fi iPerf 示例](https://github.com/espressif/esp-idf/tree/v6.1/examples/wifi/iperf) · [支持的 iPerf 命令](https://components.espressif.com/components/espressif/iperf-cmd)
 
 ## 硬件与配置
 
@@ -40,11 +40,21 @@ idf.py build
 idf.py -p PORT flash monitor
 ```
 
-选板时保留 `managed_components`。随后 `idf.py build` 按所选板卡更新依赖。
+选板时保留 `managed_components`。随后 `idf.py build` 按所选板卡更新依赖。例如，从 P4C61-TINY 切到 C3-TINY 后，组件管理器会移除 C3 不需要的 `esp_hosted`。切回 P4C61-TINY 时，可复用本地缓存中版本和校验值匹配的组件。
 
-在选板提示中选择 S31-TINY 或 P4C61-TINY，并把 `PORT` 替换为开发板的 USB Serial/JTAG 端口。同一块板只改源码或热点参数时直接运行 `idf.py build` 即可。
+将 `PORT` 替换为下表所列接口对应的串口。烧录后在同一串口输入 iPerf 命令。同一块板只改源码或热点参数时直接运行 `idf.py build` 即可。
+
+| 板卡 | 接口 | 控制台 |
+| --- | --- | --- |
+| C2、C3、C5、C61-TINY | J4，板载 CH343P | UART0 |
+| S31-TINY | J2 | USB Serial/JTAG |
+| P4C61-TINY | FUSB | USB Serial/JTAG |
+
+C2（26 MHz）的默认监视器波特率为 74880，C3、C5 和 C61 为 115200。烧录速度单独设置。
 
 P4-TINY 和 P4X-TINY 也可能出现在通用选板菜单中，这两块板没有为本例登记可用的无线接口。连接就绪后在串口的 `iperf>` 提示符输入命令，输入 `iperf --help` 可查看参数。
+
+如果 C 系列板卡没有显示 `iperf>` 或输入无响应，先核对 CH343P 串口和 UART0 控制台设置。使用独立 C61 板时应选择 `WT9932C61-TINY`，选成 `WT9932P4C61-TINY` 会构建 P4 主控和 ESP-Hosted 的应用。
 
 ## 在两个方向上测速
 
@@ -63,7 +73,7 @@ UDP 命令中的 `-b 8000000` 指定发送目标速率，以接收端实际收�
 
 ## 两块开发板直接对测
 
-给 S31 和 P4C61 各烧录一份本例。先让 S31 使用 `WIFI_MODE_AP`，让 P4C61 使用 `WIFI_MODE_STA`，两份固件使用相同的 SSID 和密码。分别打开两块板的 USB 串口，等待 STA 打印 DHCP 地址。此时数据只经过两块板之间的一跳 Wi-Fi，电脑仅用于输入命令和读取串口。
+从支持表中选择两块板，各自选板、构建并烧录一份本例。以 S31 和 P4C61 为例，先让 S31 使用 `WIFI_MODE_AP`，让 P4C61 使用 `WIFI_MODE_STA`，两份固件使用相同的 SSID 和密码。分别打开两块板的串口，等待 STA 打印 DHCP 地址。此时数据只经过两块板之间的一跳 Wi-Fi，电脑仅用于输入命令和读取串口。
 
 下面以 AP 向 STA 发送为例。把 `<STA_IP>` 换成 STA 串口打印的地址，每次先启动接收端。
 
@@ -144,7 +154,7 @@ S31 在上述 AP 和 STA 测试期间均未自行重启。驱动在启动和关�
 
 ## 本地仿真结果
 
-使用 esp-emu v1.2.0 和 macOS 的 iPerf 2.2.1 验证。两块板的 AP 固件均创建了热点、分配了 DHCP 地址，并收到了电脑发送的 TCP 数据。在该版本 SoftAP 的虚拟站点上，板卡主动发起的 TCP 连接被复位，两个 UDP 方向也未观察到接收数据。切换为 STA 后，两块板均完成 TCP 和 UDP 双向收发。P4 的仿真通过 SDIO 连接虚拟 C6 协处理器，C61 的实际无线吞吐需在实板上测量。[模拟器的 SoftAP 网络支持](https://github.com/espressif/esp-emulator/blob/v1.2.0/docs/guides/NETWORKING.md#firmware-running-its-own-soft-ap)
+使用 esp-emu v1.2.0 和 macOS 的 iPerf 2.2.1 验证 S31 和 P4C61。两块板的 AP 固件均创建了热点、分配了 DHCP 地址，并收到了电脑发送的 TCP 数据。在该版本 SoftAP 的虚拟站点上，板卡主动发起的 TCP 连接被复位，两个 UDP 方向也未观察到接收数据。切换为 STA 后，两块板均完成 TCP 和 UDP 双向收发。P4 的仿真通过 SDIO 连接虚拟 C6 协处理器，C61 的实际无线吞吐需在实板上测量。[模拟器的 SoftAP 网络支持](https://github.com/espressif/esp-emulator/blob/v1.2.0/docs/guides/NETWORKING.md#firmware-running-its-own-soft-ap)
 
 以下是 S31 在 AP 模式下接收限速测试流量的串口节选，数值仅用于确认数据到达。
 

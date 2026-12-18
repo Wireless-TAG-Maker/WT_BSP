@@ -10,6 +10,8 @@
 
 ## 支持范围
 
+WT9932C2-TINY、WT9932C3-TINY、WT9932C5-TINY 和 WT9932C61-TINY 支持板卡信息、RGB、BOOT 按键和片上 Wi-Fi。四款板的 GPIO6 均接一颗 WS2812。C2、C61 的 RGB 驱动工作期间独占 SPI2，C3、C5 使用 RMT。J6 低电平有效，板上已有外部上拉，C5 接 GPIO28，其余三款接 GPIO9。[板卡原理图与预设](README_CN.md#c-系列)
+
 支持 WT9932S31-TINY、WT9932P4-TINY、WT9932P4C61-TINY 和 WT9932P4X-TINY 的板卡信息、四线 SDMMC、RGB 和按键。板级接线以对应型号和硬件版本的原理图为依据。
 
 WT9932P4-TINY、WT9932P4C61-TINY 和 WT9932P4X-TINY 支持配套 ST7102 显示屏的 ST7123 触摸控制器，也可通过 MIPI CSI 接入外置摄像头。
@@ -306,6 +308,6 @@ WT9932P4C61-TINY 和 WT9932P4X-TINY 采用相同步骤生成虚拟 eFuse，将 `
 
 ### 开发验证
 
-修改公共选板逻辑或添加板卡时，验证选板与源码收集。修改外设支持时验证启用和关闭配置，并检查相应外设的清理流程。实板烧录使用对应板卡的 USB Serial/JTAG 接口和已授权的设备端口。 [S31 实板验证](README.md#s31-实板验证)
+修改公共选板逻辑或添加板卡时，验证选板与源码收集。修改外设支持时验证启用和关闭配置，并检查相应外设的清理流程。实板烧录使用已授权的设备端口。C2、C3、C5、C61 通过 J4 的 CH343P 连接 UART0，S31 和 P4 系列主控使用 FUSB 的 USB Serial/JTAG 接口。[S31 实板验证](README.md#s31-实板验证)
 
 构建产物、`sdkconfig`、依赖锁文件和临时测试板不进入源码。
